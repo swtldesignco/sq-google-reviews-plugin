@@ -13,8 +13,8 @@ This repo holds only the code. Reviews stay on each client's own site, or in you
 **1. Load the plugin.** Paste this in the page's Settings > Advanced > Page Header Code Injection:
 
 ```html
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/swtldesignco/sq-google-reviews-plugin@0.1.2/src/sq-google-reviews.css">
-<script src="https://cdn.jsdelivr.net/gh/swtldesignco/sq-google-reviews-plugin@0.1.2/src/sq-google-reviews.js" defer></script>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/swtldesignco/sq-google-reviews-plugin@0.2.0/src/sq-google-reviews.css">
+<script src="https://cdn.jsdelivr.net/gh/swtldesignco/sq-google-reviews-plugin@0.2.0/src/sq-google-reviews.js" defer></script>
 ```
 
 **2. Add the reviews.** Choose one source.
@@ -59,6 +59,7 @@ The "Write a review" button shows only when `writeReviewUrl` is set. It opens th
 | `data-min-stars` | 1 to 5 | `1` |
 | `data-sort` | `newest`, `rating` | `newest` |
 | `data-lines` | Lines of text before "Read more" | `5` |
+| `data-card-size` | `auto`, `equal` (all cards the same height) | `auto` |
 | `data-avatar` | `initial`, `google` | `initial` |
 | `data-avatar-size` | 24 to 120 | `48` |
 | `data-avatar-colors` | `theme`, `rotate` | `theme` |
@@ -67,6 +68,30 @@ The "Write a review" button shows only when `writeReviewUrl` is set. It opens th
 | `data-replies` | `true`, `false` | `false` |
 
 Add `?reviews-debug` to the page address to see each reviewer, their review ID and the picture used.
+
+### Style options
+
+Colors and spacing are CSS values. Put this above the block in the same Code Block to change one block, or in Custom CSS to change the whole site. Delete a line to go back to the default.
+
+```html
+<style>
+  .sq-reviews {
+    --sqgr-star-color: #fbbc04;
+    --sqgr-head-space: 48px;
+  }
+</style>
+```
+
+| Value | What it changes | Default |
+|---|---|---|
+| `--sqgr-star-color` | Filled stars. Google's yellow is `#fbbc04` | Primary button color |
+| `--sqgr-star-empty` | Empty stars | Text color, 22% |
+| `--sqgr-head-space` | Space under the rating and the button | Same as `--sqgr-gap` |
+| `--sqgr-gap` | Space between cards | `24px` |
+| `--sqgr-foot-space` | Space above the "Reviews from Google" line | Same as `--sqgr-gap` |
+| `--sqgr-pad` | Space inside a card | `24px` |
+| `--sqgr-radius` | Card corners | `12px` |
+| `--sqgr-card-bg` | Card background | Text color, 5% |
 
 ### Your own photos
 

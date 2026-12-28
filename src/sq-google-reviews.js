@@ -1,5 +1,5 @@
 /* =========================================================
-   sq-google-reviews v0.1.2
+   sq-google-reviews v0.2.0
    Google reviews for Squarespace 7.1, rendered with native
    elements so Site Styles and section themes apply.
    SWTL Design Co
@@ -15,12 +15,14 @@
    data-min-stars   hide reviews below this rating        (default 1)
    data-sort        newest | rating                       (default newest)
    data-lines       lines of text before "Read more"      (default 5)
+   data-card-size   auto | equal                          (default auto)
    data-avatar      initial | google                      (default initial)
    data-avatar-size circle size in px                     (default 48)
    data-avatar-colors theme | rotate                      (default theme)
    data-photos      auto | none | List Section title      (default auto = List Section right above)
    data-summary     true | false                          (default true)
    data-replies     true | false                          (default false)
+   Colors and spacing: CSS values on .sq-reviews, see README "Style options".
    Debug: add ?reviews-debug to the page URL.
    ========================================================= */
 (function () {
@@ -29,7 +31,7 @@
   if (window.__sqGoogleReviewsLoaded) return;
   window.__sqGoogleReviewsLoaded = true;
 
-  var VERSION = "0.1.2";
+  var VERSION = "0.2.0";
   var SELECTOR = ".sq-reviews";
   var DEBUG = /[?&]reviews-debug\b/.test(window.location.search);
 
@@ -135,6 +137,7 @@
       minStars: Math.max(1, Math.min(5, Math.round(num(d.minStars, 1)))),
       sort: d.sort === "rating" ? "rating" : "newest",
       lines: Math.max(1, Math.round(num(d.lines, 5))),
+      cardSize: d.cardSize === "equal" ? "equal" : "auto",
       avatar: d.avatar === "google" ? "google" : "initial",
       avatarSize: Math.max(24, Math.min(120, num(d.avatarSize, 48))),
       avatarColors: d.avatarColors === "rotate" ? "rotate" : "theme",
@@ -436,7 +439,7 @@
       return cardHtml(r, opts, photo);
     }).join("");
 
-    el.innerHTML = '<div class="sqgr" data-layout="' + opts.layout + '" role="region" aria-label="Google reviews"' +
+    el.innerHTML = '<div class="sqgr" data-layout="' + opts.layout + '" data-card-size="' + opts.cardSize + '" role="region" aria-label="Google reviews"' +
       ' style="--sqgr-cols:' + opts.columns + ";--sqgr-cols-md:" + Math.min(opts.columns, 2) + ";--sqgr-lines:" + opts.lines + ";--sqgr-avatar-size:" + opts.avatarSize + 'px">' +
       summaryHtml(data, opts) +
       '<div class="sqgr-track" role="list"' + (opts.layout === "carousel" ? ' tabindex="0"' : "") + ">" + cards + "</div>" +

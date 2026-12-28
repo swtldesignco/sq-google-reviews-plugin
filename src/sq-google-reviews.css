@@ -1,5 +1,5 @@
 /* =========================================================
-   sq-google-reviews v0.1.2 — styles
+   sq-google-reviews v0.2.0 — styles
    Colors come from Squarespace 7.1 section theme variables,
    fonts from Site Styles (h3, h4, p, .sqsrte-small, buttons).
    No fixed heights, no section padding: the Code Block stays
@@ -12,24 +12,32 @@
    5. Cards
    6. Initial circle and photos
    7. Stars
-   8. Read more, reply, links
+   8. Read more, same-size cards, reply, links
    9. Footer and arrows
    10. Photo list section (hidden live, shown in editor)
    11. Debug and errors
    12. Reduced motion
    ========================================================= */
 
-/* 1. Tokens */
-.sqgr {
-  --sqgr-gap: 24px;
-  --sqgr-radius: 12px;
-  --sqgr-pad: 24px;
+/* 1. Tokens
+   Style options. To change one, set it on .sq-reviews in the Code Block
+   or in Custom CSS. Your value wins over these defaults. */
+:where(.sq-reviews) {
   --sqgr-ink: var(--paragraphMediumColor, currentColor);
   --sqgr-heading-ink: var(--headingMediumColor, currentColor);
   --sqgr-accent: var(--primaryButtonBackgroundColor, currentColor);
   --sqgr-star-color: var(--sqgr-accent);
+  --sqgr-star-empty: color-mix(in srgb, var(--sqgr-ink) 22%, transparent);
+  --sqgr-gap: 24px;
+  --sqgr-head-space: var(--sqgr-gap);
+  --sqgr-foot-space: var(--sqgr-gap);
+  --sqgr-pad: 24px;
+  --sqgr-radius: 12px;
   --sqgr-card-bg: color-mix(in srgb, var(--sqgr-ink) 5%, transparent);
   --sqgr-line: color-mix(in srgb, var(--sqgr-ink) 16%, transparent);
+}
+
+.sqgr {
   color: var(--sqgr-ink);
   width: 100%;
 }
@@ -45,7 +53,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 16px var(--sqgr-gap);
-  margin-bottom: var(--sqgr-gap);
+  margin-bottom: var(--sqgr-head-space);
 }
 
 .sqgr-score-wrap {
@@ -200,7 +208,7 @@
 }
 
 .sqgr-star {
-  color: color-mix(in srgb, var(--sqgr-ink) 22%, transparent);
+  color: var(--sqgr-star-empty);
 }
 
 .sqgr-star.is-on {
@@ -219,7 +227,7 @@
 }
 
 .sqgr-stars-base {
-  color: color-mix(in srgb, var(--sqgr-ink) 22%, transparent);
+  color: var(--sqgr-star-empty);
 }
 
 .sqgr-stars-top {
@@ -234,7 +242,7 @@
   flex: none;
 }
 
-/* 8. Read more, reply, links */
+/* 8. Read more, same-size cards, reply, links */
 .sqgr-text {
   display: -webkit-box;
   -webkit-box-orient: vertical;
@@ -266,6 +274,23 @@
   display: none;
 }
 
+/* Same-size cards: data-card-size="equal".
+   Every card keeps room for the full text lines and the "Read more" line.
+   An opened card grows on its own; the others keep their size. */
+.sqgr[data-card-size="equal"][data-layout="grid"] .sqgr-track:not(:has(.is-open)) {
+  grid-auto-rows: 1fr;
+  align-items: stretch;
+}
+
+.sqgr[data-card-size="equal"] .sqgr-text {
+  min-height: calc(var(--sqgr-lines, 5) * 1lh);
+}
+
+.sqgr[data-card-size="equal"] .sqgr-more[hidden] {
+  display: block;
+  visibility: hidden;
+}
+
 .sqgr-reply {
   padding-left: 14px;
   border-left: 2px solid var(--sqgr-line);
@@ -283,7 +308,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  margin-top: var(--sqgr-gap);
+  margin-top: var(--sqgr-foot-space);
 }
 
 .sqgr-notes {

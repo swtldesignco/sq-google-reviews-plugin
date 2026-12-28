@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.0 (2026-12-28)
+
+- Style options: set star color, spacing, corners and card background as CSS values
+  on `.sq-reviews`.
+- `data-card-size="equal"` keeps all cards the same height.
+- Without these settings the block looks the same as 0.1.2.
+
 ## 0.1.2 (2026-12-28)
 
 First public version. The plugin works as before.
