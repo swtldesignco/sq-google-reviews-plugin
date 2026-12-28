@@ -101,7 +101,8 @@ Colors and spacing are CSS values. Put this above the block in the same Code Blo
 | `--sqgr-head-space` | Space under the rating and the button | Same as `--sqgr-gap` |
 | `--sqgr-gap` | Space between cards | `24px` |
 | `--sqgr-more-space` | Space above "See more reviews" | 1.5 times `--sqgr-gap` |
-| `--sqgr-foot-space` | Space above the "Reviews from Google" line | Same as `--sqgr-gap` |
+| `--sqgr-foot-space` | Space above the "Reviews from Google" note | Same as `--sqgr-gap` |
+| `--sqgr-note-height` | Height of that note. `0` hides it and the space above it | `auto` |
 | `--sqgr-pad` | Space inside a card | `24px` |
 | `--sqgr-radius` | Card corners | `12px` |
 | `--sqgr-card-bg` | Card background | Text color, 5% |

@@ -471,6 +471,9 @@
 
     var root = el.firstChild;
     headingFont(root);
+    // A note hidden with --sqgr-note-height: 0 must not catch the Tab key.
+    var note = root.querySelector(".sqgr-notes");
+    if (getComputedStyle(note).height === "0px") note.style.visibility = "hidden";
     wireReadMore(root);
     if (opts.layout === "carousel") wireCarousel(root);
     if (opts.layout === "marquee" && reviews.length) wireMarquee(root, opts);

@@ -5,6 +5,7 @@
 - Style options: set star color, spacing, corners and card background as CSS values
   on `.sq-reviews`.
 - `data-card-size="equal"` keeps all cards the same height.
+- `--sqgr-note-height: 0` hides the "Reviews from Google" note under the reviews.
 - New "See more reviews" button that opens the business's Google listing. On by default;
   `data-more-button="false"` hides it.
 - New `data-layout="marquee"`: one to three slow rows that never end and pause on hover.

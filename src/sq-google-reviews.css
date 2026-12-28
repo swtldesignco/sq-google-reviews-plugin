@@ -32,6 +32,7 @@
   --sqgr-head-space: var(--sqgr-gap);
   --sqgr-more-space: calc(var(--sqgr-gap) * 1.5);
   --sqgr-foot-space: var(--sqgr-gap);
+  --sqgr-note-height: auto;
   --sqgr-pad: 24px;
   --sqgr-radius: 12px;
   --sqgr-card-bg: color-mix(in srgb, var(--sqgr-ink) 5%, transparent);
@@ -351,18 +352,23 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  margin-top: var(--sqgr-foot-space);
+  gap: 0 16px;
 }
 
+/* --sqgr-note-height: 0 hides the note and the space above it */
 .sqgr-notes {
-  display: grid;
-  gap: 4px;
+  height: var(--sqgr-note-height);
+  overflow: hidden;
+}
+
+.sqgr .sqgr-attrib {
+  margin: var(--sqgr-foot-space) 0 4px;
 }
 
 .sqgr-nav {
   display: flex;
   gap: 10px;
+  margin-top: var(--sqgr-foot-space);
 }
 
 .sqgr.is-static .sqgr-nav {
