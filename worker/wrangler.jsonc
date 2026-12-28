@@ -1,0 +1,30 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "sq-google-reviews",
+  "main": "worker.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "observability": { "enabled": true },
+
+  // Once a day at 09:15 UTC (4:15 AM in New York in winter)
+  "triggers": { "crons": ["15 9 * * *"] },
+
+  // Create the namespace first, then put its ID here
+  "kv_namespaces": [{ "binding": "REVIEWS", "id": "PASTE_KV_NAMESPACE_ID" }],
+
+  // Secrets are set in Cloudflare. Never write their values in this file.
+  "secrets": { "required": ["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "GOOGLE_REFRESH_TOKEN"] },
+
+  // One entry per client. The key goes in data-source on the client's site.
+  "vars": {
+    "CLIENTS": {
+      "client-key": {
+        "name": "Client name",
+        "location": "PASTE_LOCATION_ID",
+        "origins": ["https://www.example.com", "https://example.squarespace.com"],
+        "reviewsUrl": "",
+        "writeReviewUrl": ""
+      }
+    }
+  }
+}

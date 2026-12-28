@@ -1,0 +1,90 @@
+# sq-google-reviews
+
+Google reviews for Squarespace 7.1 that use the site's own fonts and colors. The cards are native headings and paragraphs, so Site Styles and section color themes apply.
+
+- Grid or carousel layout
+- An initial circle for each reviewer, with your own photo as an option
+- No fixed heights: the block resizes in the Squarespace editor
+
+This repo holds only the code. Reviews stay on each client's own site, or in your own Worker.
+
+## Install
+
+**1. Load the plugin.** Paste this in the page's Settings > Advanced > Page Header Code Injection:
+
+```html
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/swtldesignco/sq-google-reviews-plugin@0.1.2/src/sq-google-reviews.css">
+<script src="https://cdn.jsdelivr.net/gh/swtldesignco/sq-google-reviews-plugin@0.1.2/src/sq-google-reviews.js" defer></script>
+```
+
+**2. Add the reviews.** Choose one source.
+
+A fixed set, in the same header field:
+
+```html
+<script type="application/json" id="my-reviews">
+{
+  "business": {
+    "rating": 4.8,
+    "reviewCount": 120,
+    "reviewsUrl": "https://www.google.com/maps?cid=YOUR_PROFILE",
+    "writeReviewUrl": "https://g.page/r/YOUR_PROFILE/review"
+  },
+  "reviews": [
+    { "id": "1", "rating": 5, "author": { "name": "Reviewer name" }, "text": "Review text." }
+  ]
+}
+</script>
+```
+
+Or live reviews, with the Worker below.
+
+The "Write a review" button shows only when `writeReviewUrl` is set. It opens that business's own Google profile. Copy the link from "Ask for reviews" in the profile.
+
+**3. Place the block.** Add a Code Block (HTML, Display Source off):
+
+```html
+<div class="sq-reviews" data-source="#my-reviews" data-layout="grid"></div>
+```
+
+## Settings
+
+| Setting | Values | Default |
+|---|---|---|
+| `data-source` | `#element-id`, a client key in your Worker, or a full https address | required |
+| `data-endpoint` | Worker address, needed with a client key | |
+| `data-layout` | `grid`, `carousel` | `grid` |
+| `data-columns` | 1 to 6 | `3` |
+| `data-max` | Most reviews to show | `12` |
+| `data-min-stars` | 1 to 5 | `1` |
+| `data-sort` | `newest`, `rating` | `newest` |
+| `data-lines` | Lines of text before "Read more" | `5` |
+| `data-avatar` | `initial`, `google` | `initial` |
+| `data-avatar-size` | 24 to 120 | `48` |
+| `data-avatar-colors` | `theme`, `rotate` | `theme` |
+| `data-photos` | `auto`, `none`, or the title of a List Section | `auto` |
+| `data-summary` | `true`, `false` | `true` |
+| `data-replies` | `true`, `false` | `false` |
+
+Add `?reviews-debug` to the page address to see each reviewer, their review ID and the picture used.
+
+### Your own photos
+
+Put a native List Section right above the reviews section. Give each item the reviewer's name as its title, and an image. The plugin uses the images and hides the list on the live site.
+
+## Live reviews: the Worker
+
+`worker/` is a Cloudflare Worker. Once a day it reads each client's Google reviews and serves them to the plugin.
+
+1. Get Google's approval for the Business Profile APIs, and Manager access to the client's profile.
+2. Create a KV namespace and bind it as `REVIEWS`.
+3. Set `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `GOOGLE_REFRESH_TOKEN` as secrets in Cloudflare. Never put them in a file.
+4. Fill in `CLIENTS` in Cloudflare. `worker/wrangler.jsonc` shows the format.
+5. Deploy, then add the daily cron `15 9 * * *`.
+6. In the Code Block, set `data-source` to the client key and `data-endpoint` to the Worker address.
+
+`/status/{client}` says if a client works and, if not, how to fix it. It uses Google's Business Profile Reviews API (v1alpha, an early version). To use the older API v4, add `"api": "v4"` and `"account"` to the client.
+
+The Worker has been tested only with made-up Google answers so far, not yet with Google itself. Run the tests with `npm test` in `worker/`.
+
+Icons: Heroicons (MIT).

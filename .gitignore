@@ -1,0 +1,11 @@
+node_modules/
+.DS_Store
+.wrangler/
+.dev.vars
+
+# Client reviews and install files never go in this public repo
+clients/
+install/
+backups/
+data/
+*reviews*.json

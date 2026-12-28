@@ -1,0 +1,405 @@
+/* =========================================================
+   sq-google-reviews v0.1.2 — styles
+   Colors come from Squarespace 7.1 section theme variables,
+   fonts from Site Styles (h3, h4, p, .sqsrte-small, buttons).
+   No fixed heights, no section padding: the Code Block stays
+   resizable and Section settings keep control of spacing.
+   ---------------------------------------------------------
+   1. Tokens
+   2. Summary row
+   3. Grid layout
+   4. Carousel layout
+   5. Cards
+   6. Initial circle and photos
+   7. Stars
+   8. Read more, reply, links
+   9. Footer and arrows
+   10. Photo list section (hidden live, shown in editor)
+   11. Debug and errors
+   12. Reduced motion
+   ========================================================= */
+
+/* 1. Tokens */
+.sqgr {
+  --sqgr-gap: 24px;
+  --sqgr-radius: 12px;
+  --sqgr-pad: 24px;
+  --sqgr-ink: var(--paragraphMediumColor, currentColor);
+  --sqgr-heading-ink: var(--headingMediumColor, currentColor);
+  --sqgr-accent: var(--primaryButtonBackgroundColor, currentColor);
+  --sqgr-star-color: var(--sqgr-accent);
+  --sqgr-card-bg: color-mix(in srgb, var(--sqgr-ink) 5%, transparent);
+  --sqgr-line: color-mix(in srgb, var(--sqgr-ink) 16%, transparent);
+  color: var(--sqgr-ink);
+  width: 100%;
+}
+
+.sqgr p {
+  margin: 0;
+}
+
+/* 2. Summary row */
+.sqgr-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px var(--sqgr-gap);
+  margin-bottom: var(--sqgr-gap);
+}
+
+.sqgr-score-wrap {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.sqgr .sqgr-score {
+  margin: 0;
+  line-height: 1;
+}
+
+.sqgr-count {
+  margin-top: 4px;
+}
+
+/* 3. Grid layout */
+.sqgr[data-layout="grid"] .sqgr-track {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(260px, calc((100% - (var(--sqgr-cols) - 1) * var(--sqgr-gap)) / var(--sqgr-cols)))), 1fr));
+  gap: var(--sqgr-gap);
+  align-items: start;
+}
+
+/* 4. Carousel layout */
+.sqgr[data-layout="carousel"] {
+  --sqgr-view: var(--sqgr-cols);
+}
+
+.sqgr[data-layout="carousel"] .sqgr-track {
+  display: flex;
+  gap: var(--sqgr-gap);
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+  overscroll-behavior-x: contain;
+  align-items: stretch;
+}
+
+.sqgr[data-layout="carousel"] .sqgr-track::-webkit-scrollbar {
+  display: none;
+}
+
+.sqgr[data-layout="carousel"] .sqgr-card {
+  flex: 0 0 calc((100% - (var(--sqgr-view) - 1) * var(--sqgr-gap)) / var(--sqgr-view));
+  scroll-snap-align: start;
+}
+
+@media (max-width: 1024px) {
+  .sqgr[data-layout="carousel"] {
+    --sqgr-view: var(--sqgr-cols-md);
+  }
+}
+
+@media (max-width: 640px) {
+  .sqgr[data-layout="carousel"] .sqgr-card {
+    flex-basis: 86%;
+  }
+}
+
+.sqgr-track:focus-visible {
+  outline: 2px solid var(--sqgr-accent);
+  outline-offset: 4px;
+}
+
+/* 5. Cards */
+.sqgr-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+  padding: var(--sqgr-pad);
+  border-radius: var(--sqgr-radius);
+  background: var(--sqgr-card-bg);
+  box-sizing: border-box;
+}
+
+.sqgr-card-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+.sqgr-who {
+  min-width: 0;
+}
+
+.sqgr .sqgr-name {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.sqgr .sqgr-name a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.sqgr .sqgr-name a:hover {
+  text-decoration: underline;
+}
+
+.sqgr-meta {
+  margin-top: 2px;
+  opacity: 0.8;
+}
+
+/* 6. Initial circle and photos */
+.sqgr-avatar {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: var(--sqgr-avatar-size, 48px);
+  height: var(--sqgr-avatar-size, 48px);
+  border-radius: 50%;
+  overflow: hidden;
+}
+
+.sqgr-avatar.is-initial {
+  background: var(--sqgr-avatar-bg, var(--primaryButtonBackgroundColor, currentColor));
+  color: var(--sqgr-avatar-ink, var(--primaryButtonTextColor, #fff));
+  font-family: var(--sqgr-heading-font, var(--heading-font-font-family, inherit));
+  font-weight: var(--sqgr-heading-weight, var(--heading-font-font-weight, 600));
+  font-style: var(--sqgr-heading-style, normal);
+  font-size: calc(var(--sqgr-avatar-size, 48px) * 0.42);
+  line-height: 1;
+  letter-spacing: 0;
+  text-transform: none;
+  user-select: none;
+}
+
+.sqgr-avatar img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* 7. Stars */
+.sqgr-stars {
+  display: flex;
+  gap: 2px;
+  line-height: 0;
+}
+
+.sqgr-stars svg {
+  display: block;
+  width: 18px;
+  height: 18px;
+  fill: currentColor;
+}
+
+.sqgr-star {
+  color: color-mix(in srgb, var(--sqgr-ink) 22%, transparent);
+}
+
+.sqgr-star.is-on {
+  color: var(--sqgr-star-color);
+}
+
+.sqgr-stars--avg {
+  position: relative;
+  display: inline-block;
+}
+
+.sqgr-stars-base,
+.sqgr-stars-top {
+  display: flex;
+  gap: 2px;
+}
+
+.sqgr-stars-base {
+  color: color-mix(in srgb, var(--sqgr-ink) 22%, transparent);
+}
+
+.sqgr-stars-top {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: var(--sqgr-fill, 100%);
+  overflow: hidden;
+  color: var(--sqgr-star-color);
+}
+
+.sqgr-stars-top svg {
+  flex: none;
+}
+
+/* 8. Read more, reply, links */
+.sqgr-text {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: var(--sqgr-lines, 5);
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.sqgr-card.is-open .sqgr-text {
+  display: block;
+  -webkit-line-clamp: unset;
+  overflow: visible;
+}
+
+.sqgr .sqgr-more {
+  align-self: flex-start;
+  margin-top: -6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.sqgr .sqgr-more[hidden] {
+  display: none;
+}
+
+.sqgr-reply {
+  padding-left: 14px;
+  border-left: 2px solid var(--sqgr-line);
+}
+
+.sqgr-link a,
+.sqgr-attrib a {
+  color: inherit;
+}
+
+/* 9. Footer and arrows */
+.sqgr-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: var(--sqgr-gap);
+}
+
+.sqgr-notes {
+  display: grid;
+  gap: 4px;
+}
+
+.sqgr-nav {
+  display: flex;
+  gap: 10px;
+}
+
+.sqgr.is-static .sqgr-nav {
+  display: none;
+}
+
+.sqgr .sqgr-arrow {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border: 1px solid var(--sqgr-line);
+  border-radius: 50%;
+  background: transparent;
+  color: var(--sqgr-heading-ink);
+  cursor: pointer;
+  transition: color 0.25s ease, border-color 0.25s ease;
+}
+
+.sqgr .sqgr-arrow svg {
+  width: 22px;
+  height: 22px;
+  transition: transform 0.25s ease;
+}
+
+.sqgr .sqgr-arrow:hover:not(:disabled) {
+  color: var(--sqgr-accent);
+  border-color: var(--sqgr-accent);
+}
+
+.sqgr .sqgr-next:hover:not(:disabled) svg {
+  transform: translateX(5px);
+}
+
+.sqgr .sqgr-prev:hover:not(:disabled) svg {
+  transform: translateX(-5px);
+}
+
+.sqgr .sqgr-arrow:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.sqgr .sqgr-arrow:focus-visible,
+.sqgr .sqgr-more:focus-visible {
+  outline: 2px solid var(--sqgr-accent);
+  outline-offset: 3px;
+}
+
+/* 10. Photo list section (hidden live, shown in editor) */
+body:not(.sqs-edit-mode-active) section.sqgr-photo-source,
+body:not(.sqs-edit-mode-active) section.user-items-list-section:has(+ section .sq-reviews:not([data-photos])) {
+  display: none;
+}
+
+body.sqs-edit-mode-active section.sqgr-photo-source {
+  position: relative;
+  outline: 2px dashed rgba(127, 127, 127, 0.6);
+  outline-offset: -10px;
+}
+
+body.sqs-edit-mode-active section.sqgr-photo-source::after {
+  content: "Review photos for Google reviews · hidden on the live site";
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  z-index: 5;
+  padding: 4px 8px;
+  border-radius: 4px;
+  background: #111;
+  color: #fff;
+  font: 12px/1.4 system-ui, sans-serif;
+  pointer-events: none;
+}
+
+/* 11. Debug and errors */
+.sqgr-debug {
+  margin-top: 16px;
+  padding: 12px;
+  border: 1px dashed var(--sqgr-line, rgba(127, 127, 127, 0.5));
+  font: 13px/1.5 system-ui, sans-serif;
+}
+
+.sqgr-debug table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 8px 0;
+}
+
+.sqgr-debug th,
+.sqgr-debug td {
+  padding: 4px 6px;
+  border-bottom: 1px solid rgba(127, 127, 127, 0.3);
+  text-align: left;
+}
+
+.sqgr-error {
+  padding: 12px;
+  border: 1px dashed currentColor;
+}
+
+/* 12. Reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  .sqgr .sqgr-arrow,
+  .sqgr .sqgr-arrow svg {
+    transition: none;
+  }
+}

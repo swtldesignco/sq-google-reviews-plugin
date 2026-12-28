@@ -1,0 +1,577 @@
+/* =========================================================
+   sq-google-reviews v0.1.2
+   Google reviews for Squarespace 7.1, rendered with native
+   elements so Site Styles and section themes apply.
+   SWTL Design Co
+   ---------------------------------------------------------
+   Place in a Code Block:
+   <div class="sq-reviews" data-source="#my-reviews" data-layout="grid"></div>
+
+   data-source      "#element-id" of JSON on the page | client key in your Worker | full https URL
+   data-endpoint    Worker URL (or set window.sqGoogleReviews = { endpoint: "..." } once)
+   data-layout      grid | carousel                       (default grid)
+   data-columns     cards per row on desktop              (default 3)
+   data-max         most reviews to show                  (default 12)
+   data-min-stars   hide reviews below this rating        (default 1)
+   data-sort        newest | rating                       (default newest)
+   data-lines       lines of text before "Read more"      (default 5)
+   data-avatar      initial | google                      (default initial)
+   data-avatar-size circle size in px                     (default 48)
+   data-avatar-colors theme | rotate                      (default theme)
+   data-photos      auto | none | List Section title      (default auto = List Section right above)
+   data-summary     true | false                          (default true)
+   data-replies     true | false                          (default false)
+   Debug: add ?reviews-debug to the page URL.
+   ========================================================= */
+(function () {
+  "use strict";
+
+  if (window.__sqGoogleReviewsLoaded) return;
+  window.__sqGoogleReviewsLoaded = true;
+
+  var VERSION = "0.1.2";
+  var SELECTOR = ".sq-reviews";
+  var DEBUG = /[?&]reviews-debug\b/.test(window.location.search);
+
+  /* ---------- 1. Icons (Heroicons v2, MIT, same set as the Will Myers toolkit) ---------- */
+  var ICON = {
+    star: '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill-rule="evenodd" clip-rule="evenodd" d="M10.788 3.21c.448-1.077 1.976-1.077 2.424 0l2.082 5.006 5.404.434c1.164.093 1.636 1.545.749 2.305l-4.117 3.527 1.257 5.273c.271 1.136-.964 2.033-1.96 1.425L12 18.354 7.373 21.18c-.996.608-2.231-.29-1.96-1.425l1.257-5.273-4.117-3.527c-.887-.76-.415-2.212.749-2.305l5.404-.434 2.082-5.005Z"/></svg>',
+    left: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M10.5 19.5 3 12m0 0 7.5-7.5M3 12h18"/></svg>',
+    right: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M13.5 4.5 21 12m0 0-7.5 7.5M21 12H3"/></svg>'
+  };
+
+  /* ---------- 2. Helpers ---------- */
+  function esc(value) {
+    return String(value == null ? "" : value)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function safeUrl(url) {
+    if (!url) return "";
+    try {
+      var u = new URL(url, window.location.href);
+      return u.protocol === "https:" || u.protocol === "http:" ? u.href : "";
+    } catch (e) {
+      return "";
+    }
+  }
+
+  function normName(name) {
+    return String(name || "")
+      .normalize("NFD")
+      .replace(/[̀-ͯ]/g, "")
+      .toLowerCase()
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+
+  function stripTags(html) {
+    var div = document.createElement("div");
+    div.innerHTML = html || "";
+    return (div.textContent || "").trim();
+  }
+
+  function num(value, fallback) {
+    var n = parseFloat(value);
+    return isFinite(n) ? n : fallback;
+  }
+
+  function bool(value, fallback) {
+    if (value == null || value === "") return fallback;
+    return value !== "false" && value !== "0" && value !== "no";
+  }
+
+  function hash(str) {
+    var h = 0;
+    for (var i = 0; i < str.length; i++) h = (h * 31 + str.charCodeAt(i)) | 0;
+    return Math.abs(h);
+  }
+
+  function initialOf(name) {
+    var first = Array.from(String(name || "").trim())[0] || "?";
+    return first.toLocaleUpperCase();
+  }
+
+  function isEditor() {
+    return document.body.classList.contains("sqs-edit-mode-active");
+  }
+
+  function timeAgo(iso) {
+    var then = new Date(iso);
+    if (isNaN(then)) return "";
+    var seconds = (then.getTime() - Date.now()) / 1000;
+    var units = [
+      ["year", 31536000],
+      ["month", 2592000],
+      ["week", 604800],
+      ["day", 86400],
+      ["hour", 3600],
+      ["minute", 60]
+    ];
+    var rtf = window.Intl && Intl.RelativeTimeFormat ? new Intl.RelativeTimeFormat(document.documentElement.lang || "en", { numeric: "auto" }) : null;
+    for (var i = 0; i < units.length; i++) {
+      if (Math.abs(seconds) >= units[i][1] || units[i][0] === "minute") {
+        var value = Math.round(seconds / units[i][1]);
+        return rtf ? rtf.format(value, units[i][0]) : then.toLocaleDateString();
+      }
+    }
+    return "";
+  }
+
+  /* ---------- 3. Settings ---------- */
+  function readOptions(el) {
+    var d = el.dataset;
+    var globalCfg = window.sqGoogleReviews || {};
+    return {
+      source: (d.source || "").trim(),
+      endpoint: (d.endpoint || globalCfg.endpoint || "").replace(/\/+$/, ""),
+      layout: d.layout === "carousel" ? "carousel" : "grid",
+      columns: Math.max(1, Math.min(6, Math.round(num(d.columns, 3)))),
+      max: Math.max(1, Math.round(num(d.max, 12))),
+      minStars: Math.max(1, Math.min(5, Math.round(num(d.minStars, 1)))),
+      sort: d.sort === "rating" ? "rating" : "newest",
+      lines: Math.max(1, Math.round(num(d.lines, 5))),
+      avatar: d.avatar === "google" ? "google" : "initial",
+      avatarSize: Math.max(24, Math.min(120, num(d.avatarSize, 48))),
+      avatarColors: d.avatarColors === "rotate" ? "rotate" : "theme",
+      photos: (d.photos || "auto").trim(),
+      summary: bool(d.summary, true),
+      replies: bool(d.replies, false)
+    };
+  }
+
+  /* ---------- 4. Data ---------- */
+  var cache = {};
+
+  function loadData(opts) {
+    var src = opts.source;
+    if (!src) return Promise.reject(new Error("No data-source set"));
+
+    if (src.charAt(0) === "#") {
+      var node = document.getElementById(src.slice(1));
+      if (!node) return Promise.reject(new Error("No element " + src));
+      try {
+        return Promise.resolve(JSON.parse(node.textContent));
+      } catch (e) {
+        return Promise.reject(new Error("JSON in " + src + " does not parse"));
+      }
+    }
+
+    var url;
+    if (/^https:\/\//.test(src)) url = src;
+    else if (opts.endpoint) url = opts.endpoint + "/reviews/" + encodeURIComponent(src);
+    else return Promise.reject(new Error("No endpoint set for source \"" + src + "\""));
+
+    if (!cache[url]) {
+      cache[url] = fetch(url, { credentials: "omit" }).then(function (res) {
+        if (!res.ok) throw new Error("Reviews request failed (" + res.status + ")");
+        return res.json();
+      });
+    }
+    return cache[url];
+  }
+
+  function prepareReviews(data, opts) {
+    var list = (data && Array.isArray(data.reviews) ? data.reviews : []).filter(function (r) {
+      return r && r.rating >= opts.minStars && String(r.text || "").trim();
+    });
+    list.sort(function (a, b) {
+      if (opts.sort === "rating" && b.rating !== a.rating) return b.rating - a.rating;
+      return new Date(b.createTime) - new Date(a.createTime);
+    });
+    return list.slice(0, opts.max);
+  }
+
+  /* ---------- 5. Photo overrides from a native List Section ---------- */
+  function findPhotoSection(el, opts) {
+    if (opts.photos === "none") return null;
+    var host = el.closest("section.page-section, section");
+    if (!host) return null;
+
+    if (opts.photos === "auto") {
+      var prev = host.previousElementSibling;
+      while (prev && prev.tagName !== "SECTION") prev = prev.previousElementSibling;
+      return prev && isListSection(prev) ? prev : null;
+    }
+
+    var wanted = opts.photos.toLowerCase();
+    var sections = document.querySelectorAll("section.page-section, section.user-items-list-section");
+    for (var i = 0; i < sections.length; i++) {
+      if (!isListSection(sections[i])) continue;
+      var title = sections[i].querySelector(".list-section-title, h1, h2, h3");
+      if (title && title.textContent.trim().toLowerCase().indexOf(wanted) !== -1) return sections[i];
+    }
+    return null;
+  }
+
+  function isListSection(section) {
+    // Only a single page section counts, never a wrapper that holds other sections.
+    if (section.classList.contains("user-items-list-section")) return true;
+    if (section.querySelector("section")) return false;
+    return !!section.querySelector(".user-items-list, .list-item, [data-current-context]");
+  }
+
+  function readPhotoItems(section) {
+    var items = [];
+
+    // DOM read (Simple List, Banner and Carousel layouts)
+    var nodes = section.querySelectorAll(".list-item, .user-items-list-carousel__slide, .user-items-list-banner-slideshow__slide");
+    Array.prototype.forEach.call(nodes, function (node) {
+      var title = node.querySelector(".list-item-content__title, .user-items-list-carousel__slide-title, h2, h3, h4");
+      if (!title) return;
+      var desc = node.querySelector(".list-item-content__description, .user-items-list-carousel__slide-description");
+      var img = node.querySelector("img");
+      items.push({
+        title: title.textContent.trim(),
+        description: desc ? desc.textContent.trim() : "",
+        image: img ? img.getAttribute("data-src") || img.getAttribute("data-image") || img.currentSrc || img.getAttribute("src") || "" : ""
+      });
+    });
+
+    // Fallback: the JSON Squarespace stores on the list container
+    if (!items.length) {
+      var ctxNode = section.querySelector("[data-current-context]");
+      if (ctxNode) {
+        try {
+          var ctx = JSON.parse(ctxNode.getAttribute("data-current-context"));
+          (ctx.userItems || ctx.items || []).forEach(function (it) {
+            var image = it.image || {};
+            items.push({
+              title: stripTags(it.title),
+              description: stripTags(it.description),
+              image: image.assetUrl || image.url || it.imageUrl || ""
+            });
+          });
+        } catch (e) {
+          /* leave items empty */
+        }
+      }
+    }
+
+    return items.filter(function (it) { return it.title; }).map(function (it) {
+      var desc = it.description.trim();
+      var isInitial = desc.toLowerCase() === "initial";
+      return {
+        title: it.title,
+        key: normName(it.title),
+        // A single word with no spaces is a review ID; any other note is ignored.
+        reviewId: desc && !isInitial && !/\s/.test(desc) ? desc : "",
+        forceInitial: isInitial,
+        image: sizeImage(it.image),
+        used: false
+      };
+    });
+  }
+
+  function sizeImage(url) {
+    if (/^data:image\/(png|jpe?g|gif|webp|svg\+xml)[;,]/i.test(url || "")) return url;
+    url = safeUrl(url);
+    if (url && /squarespace-cdn\.com/.test(url) && !/[?&]format=/.test(url)) {
+      url += (url.indexOf("?") === -1 ? "?" : "&") + "format=300w";
+    }
+    return url;
+  }
+
+  function matchPhoto(review, items) {
+    var byId = null;
+    var byName = null;
+    for (var i = 0; i < items.length; i++) {
+      var it = items[i];
+      if (it.reviewId) {
+        if (it.reviewId === review.id) byId = it;
+      } else if (!byName && it.key === normName(review.author && review.author.name)) {
+        byName = it;
+      }
+    }
+    var hit = byId || byName;
+    if (hit) hit.used = true;
+    return hit ? { item: hit, by: byId ? "review ID" : "name" } : null;
+  }
+
+  function hidePhotoSection(section) {
+    if (!section) return;
+    section.classList.add("sqgr-photo-source");
+  }
+
+  /* ---------- 6. Heading font for the initial circle ---------- */
+  function headingFont(el) {
+    var probe = null;
+    var picks = ["h2", "h3", "h1", "h4"];
+    for (var i = 0; i < picks.length && !probe; i++) {
+      var found = document.querySelectorAll(picks[i]);
+      for (var j = 0; j < found.length; j++) {
+        if (!found[j].closest(".sqgr, .sqgr-photo-source")) {
+          probe = found[j];
+          break;
+        }
+      }
+    }
+    if (!probe) probe = el.querySelector(".sqgr-name");
+    if (!probe) return;
+    var cs = getComputedStyle(probe);
+    el.style.setProperty("--sqgr-heading-font", cs.fontFamily);
+    el.style.setProperty("--sqgr-heading-weight", cs.fontWeight);
+    el.style.setProperty("--sqgr-heading-style", cs.fontStyle);
+  }
+
+  /* ---------- 7. Render ---------- */
+  var ROTATE = [
+    ["var(--primaryButtonBackgroundColor)", "var(--primaryButtonTextColor)"],
+    ["var(--secondaryButtonBackgroundColor)", "var(--secondaryButtonTextColor)"],
+    ["var(--headingMediumColor)", "var(--siteBackgroundColor)"],
+    ["var(--tertiaryButtonBackgroundColor)", "var(--tertiaryButtonTextColor)"]
+  ];
+
+  function stars(rating, label) {
+    var out = '<div class="sqgr-stars" role="img" aria-label="' + esc(label) + '">';
+    for (var i = 1; i <= 5; i++) out += '<span class="sqgr-star' + (i <= rating ? " is-on" : "") + '">' + ICON.star + "</span>";
+    return out + "</div>";
+  }
+
+  function avatarHtml(review, opts, photo) {
+    var name = (review.author && review.author.name) || "Google user";
+    var src = "";
+    if (photo && !photo.item.forceInitial && photo.item.image) src = photo.item.image;
+    else if (!photo && opts.avatar === "google") src = safeUrl(review.author && review.author.photoUrl);
+
+    if (src) {
+      return '<span class="sqgr-avatar is-photo"><img src="' + esc(src) + '" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer"></span>';
+    }
+    var style = "";
+    if (opts.avatarColors === "rotate") {
+      var pair = ROTATE[hash(normName(name)) % ROTATE.length];
+      style = ' style="--sqgr-avatar-bg:' + pair[0] + ";--sqgr-avatar-ink:" + pair[1] + '"';
+    }
+    return '<span class="sqgr-avatar is-initial"' + style + ' aria-hidden="true">' + esc(initialOf(name)) + "</span>";
+  }
+
+  function cardHtml(review, opts, photo) {
+    var author = review.author || {};
+    var name = author.name || "Google user";
+    var profile = safeUrl(author.profileUrl);
+    var reviewUrl = safeUrl(review.reviewUrl);
+    var nameHtml = profile ? '<a href="' + esc(profile) + '" target="_blank" rel="noopener">' + esc(name) + "</a>" : esc(name);
+    var meta = '<time datetime="' + esc(review.createTime) + '">' + esc(timeAgo(review.createTime)) + "</time>";
+    if (review.translated) meta += ' <span class="sqgr-dot" aria-hidden="true">·</span> Translated by Google';
+
+    var html = '<article class="sqgr-card" role="listitem">' +
+      '<header class="sqgr-card-head">' + avatarHtml(review, opts, photo) +
+      '<div class="sqgr-who"><h4 class="sqgr-name">' + nameHtml + "</h4>" +
+      '<p class="sqsrte-small sqgr-meta">' + meta + "</p></div></header>" +
+      stars(review.rating, review.rating + " out of 5 stars") +
+      '<p class="sqgr-text">' + esc(review.text) + "</p>" +
+      '<button type="button" class="sqgr-more" aria-expanded="false" hidden>Read more</button>';
+
+    if (opts.replies && review.reply && review.reply.text) {
+      html += '<div class="sqgr-reply"><p class="sqsrte-small"><strong>Response from the owner</strong></p><p class="sqsrte-small">' + esc(review.reply.text) + "</p></div>";
+    }
+    if (reviewUrl) {
+      html += '<p class="sqsrte-small sqgr-link"><a href="' + esc(reviewUrl) + '" target="_blank" rel="noopener">View on Google</a></p>';
+    }
+    return html + "</article>";
+  }
+
+  function summaryHtml(data, opts) {
+    var b = data.business || {};
+    var rating = num(b.rating, 0);
+    var count = Math.round(num(b.reviewCount, 0));
+    if (!opts.summary || !rating) return "";
+    var write = safeUrl(b.writeReviewUrl);
+    return '<div class="sqgr-head">' +
+      '<div class="sqgr-score-wrap">' +
+      '<h3 class="sqgr-score">' + esc(rating.toFixed(1)) + "</h3>" +
+      '<div><div class="sqgr-stars sqgr-stars--avg" role="img" aria-label="' + esc(rating.toFixed(1)) + ' out of 5 stars" style="--sqgr-fill:' + Math.max(0, Math.min(100, (rating / 5) * 100)) + '%">' +
+      '<span class="sqgr-stars-base">' + repeat(ICON.star, 5) + "</span>" +
+      '<span class="sqgr-stars-top">' + repeat(ICON.star, 5) + "</span></div>" +
+      '<p class="sqsrte-small sqgr-count">' + (count ? esc(count) + " reviews on Google" : "Reviews on Google") + "</p></div></div>" +
+      (write ? '<a class="sqs-block-button-element--small sqs-button-element--primary sqs-block-button-element sqgr-write" href="' + esc(write) + '" target="_blank" rel="noopener">Write a review</a>' : "") +
+      "</div>";
+  }
+
+  function repeat(s, n) {
+    var out = "";
+    for (var i = 0; i < n; i++) out += s;
+    return out;
+  }
+
+  function footHtml(data, opts) {
+    var b = data.business || {};
+    var link = safeUrl(b.reviewsUrl);
+    var notes = [];
+    if (opts.minStars > 1) {
+      notes.push(opts.minStars === 5 ? "Showing 5 star reviews from Google." : opts.minStars === 4 ? "Showing 4 and 5 star reviews from Google." : "Showing " + opts.minStars + " to 5 star reviews from Google.");
+    }
+    var from = link ? '<a href="' + esc(link) + '" target="_blank" rel="noopener">Reviews from Google</a>' : "Reviews from Google";
+    var html = '<div class="sqgr-foot"><div class="sqgr-notes">' +
+      '<p class="sqsrte-small sqgr-attrib">' + from + "</p>" +
+      (notes.length ? '<p class="sqsrte-small sqgr-filter">' + esc(notes.join(" ")) + "</p>" : "") +
+      "</div>";
+    if (opts.layout === "carousel") {
+      html += '<div class="sqgr-nav">' +
+        '<button type="button" class="sqgr-arrow sqgr-prev" aria-label="Previous reviews">' + ICON.left + "</button>" +
+        '<button type="button" class="sqgr-arrow sqgr-next" aria-label="Next reviews">' + ICON.right + "</button></div>";
+    }
+    return html + "</div>";
+  }
+
+  function render(el, data, opts) {
+    var reviews = prepareReviews(data, opts);
+    var photoSection = findPhotoSection(el, opts);
+    var photoItems = photoSection ? readPhotoItems(photoSection) : [];
+    hidePhotoSection(photoSection);
+
+    var report = [];
+    var cards = reviews.map(function (r) {
+      var photo = matchPhoto(r, photoItems);
+      report.push({
+        name: (r.author && r.author.name) || "",
+        id: r.id,
+        avatar: photo ? (photo.item.forceInitial || !photo.item.image ? "initial (list)" : "photo") : opts.avatar === "google" && r.author && r.author.photoUrl ? "google photo" : "initial",
+        matchedBy: photo ? photo.by : ""
+      });
+      return cardHtml(r, opts, photo);
+    }).join("");
+
+    el.innerHTML = '<div class="sqgr" data-layout="' + opts.layout + '" role="region" aria-label="Google reviews"' +
+      ' style="--sqgr-cols:' + opts.columns + ";--sqgr-cols-md:" + Math.min(opts.columns, 2) + ";--sqgr-lines:" + opts.lines + ";--sqgr-avatar-size:" + opts.avatarSize + 'px">' +
+      summaryHtml(data, opts) +
+      '<div class="sqgr-track" role="list"' + (opts.layout === "carousel" ? ' tabindex="0"' : "") + ">" + cards + "</div>" +
+      footHtml(data, opts) + "</div>";
+
+    var root = el.firstChild;
+    headingFont(root);
+    wireReadMore(root);
+    if (opts.layout === "carousel") wireCarousel(root);
+
+    if (DEBUG || (isEditor() && !reviews.length)) {
+      debugPanel(el, report, photoSection, photoItems, data, reviews.length);
+    }
+  }
+
+  /* ---------- 8. Read more ---------- */
+  function wireReadMore(root) {
+    var texts = root.querySelectorAll(".sqgr-card");
+    function check() {
+      Array.prototype.forEach.call(texts, function (card) {
+        var p = card.querySelector(".sqgr-text");
+        var btn = card.querySelector(".sqgr-more");
+        if (!p || !btn || card.classList.contains("is-open")) return;
+        btn.hidden = p.scrollHeight <= p.clientHeight + 2;
+      });
+    }
+    root.addEventListener("click", function (e) {
+      var btn = e.target.closest(".sqgr-more");
+      if (!btn) return;
+      var card = btn.closest(".sqgr-card");
+      var open = card.classList.toggle("is-open");
+      btn.setAttribute("aria-expanded", open ? "true" : "false");
+      btn.textContent = open ? "Show less" : "Read more";
+    });
+    requestAnimationFrame(check);
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(check);
+    if (window.ResizeObserver) {
+      var timer;
+      new ResizeObserver(function () {
+        clearTimeout(timer);
+        timer = setTimeout(check, 120);
+      }).observe(root);
+    }
+  }
+
+  /* ---------- 9. Carousel ---------- */
+  function wireCarousel(root) {
+    var track = root.querySelector(".sqgr-track");
+    var prev = root.querySelector(".sqgr-prev");
+    var next = root.querySelector(".sqgr-next");
+    var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    function step() {
+      var card = track.querySelector(".sqgr-card");
+      if (!card) return track.clientWidth;
+      var gap = parseFloat(getComputedStyle(track).columnGap) || 0;
+      return card.getBoundingClientRect().width + gap;
+    }
+    function go(dir) {
+      track.scrollBy({ left: dir * step(), behavior: reduce ? "auto" : "smooth" });
+    }
+    function update() {
+      var max = track.scrollWidth - track.clientWidth - 2;
+      prev.disabled = track.scrollLeft <= 2;
+      next.disabled = track.scrollLeft >= max;
+      root.classList.toggle("is-static", max <= 0);
+    }
+    prev.addEventListener("click", function () { go(-1); });
+    next.addEventListener("click", function () { go(1); });
+    track.addEventListener("keydown", function (e) {
+      if (e.key === "ArrowLeft") { e.preventDefault(); go(-1); }
+      if (e.key === "ArrowRight") { e.preventDefault(); go(1); }
+    });
+    track.addEventListener("scroll", update, { passive: true });
+    window.addEventListener("resize", update);
+    update();
+  }
+
+  /* ---------- 10. Debug ---------- */
+  function debugPanel(el, report, section, items, data, shown) {
+    var unused = items.filter(function (it) { return !it.used; });
+    var rows = report.map(function (r) {
+      return "<tr><td>" + esc(r.name) + "</td><td><code>" + esc(r.id) + "</code></td><td>" + esc(r.avatar) + (r.matchedBy ? " (by " + esc(r.matchedBy) + ")" : "") + "</td></tr>";
+    }).join("");
+    var html = '<details class="sqgr-debug" open><summary>sq-google-reviews ' + VERSION + " debug</summary>" +
+      "<p>Source: " + esc(data.source || "unknown") + ". Showing " + shown + " of " + ((data.reviews || []).length) + " reviews. " +
+      "Photo list: " + (section ? items.length + " items" : "none found") + ".</p>" +
+      "<table><thead><tr><th>Reviewer</th><th>Review ID</th><th>Avatar</th></tr></thead><tbody>" + rows + "</tbody></table>" +
+      (unused.length ? "<p>List items that match no review shown here: " + unused.map(function (u) { return esc(u.title); }).join(", ") + "</p>" : "") +
+      "</details>";
+    el.insertAdjacentHTML("beforeend", html);
+    if (window.console && console.table) console.table(report);
+  }
+
+  function showError(el, err) {
+    el.setAttribute("data-sqgr-error", err.message);
+    if (DEBUG || isEditor()) {
+      el.innerHTML = '<p class="sqsrte-small sqgr-error">Google reviews could not load: ' + esc(err.message) + "</p>";
+    }
+    if (window.console) console.warn("[sq-google-reviews]", err);
+  }
+
+  /* ---------- 11. Init ---------- */
+  function init(el) {
+    if (el.getAttribute("data-sqgr-ready")) return;
+    el.setAttribute("data-sqgr-ready", "1");
+    var opts = readOptions(el);
+    loadData(opts).then(function (data) {
+      render(el, data, opts);
+    }).catch(function (err) {
+      showError(el, err);
+    });
+  }
+
+  function initAll() {
+    Array.prototype.forEach.call(document.querySelectorAll(SELECTOR), init);
+  }
+
+  function boot() {
+    initAll();
+    // The editor swaps Code Block content while you edit: pick up new placements.
+    var pending;
+    new MutationObserver(function () {
+      clearTimeout(pending);
+      pending = setTimeout(initAll, 250);
+    }).observe(document.body, { childList: true, subtree: true });
+  }
+
+  window.sqGoogleReviewsRefresh = function () {
+    Array.prototype.forEach.call(document.querySelectorAll(SELECTOR), function (el) {
+      el.removeAttribute("data-sqgr-ready");
+      init(el);
+    });
+  };
+
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
+  else boot();
+})();
