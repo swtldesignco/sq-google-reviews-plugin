@@ -1,5 +1,5 @@
 /* =========================================================
-   sq-google-reviews Worker v0.2.0
+   sq-google-reviews Worker v0.3.0
    Reads each client's Google reviews once a day and serves
    them as JSON to the Squarespace plugin.
 
@@ -12,18 +12,21 @@
      GOOGLE_CLIENT_ID      secret
      GOOGLE_CLIENT_SECRET  secret
      GOOGLE_REFRESH_TOKEN  secret
+     APPROVAL_PASSWORD     secret, for clients with "approval": true
 
    Addresses:
      /reviews/{client}     the JSON that the plugin reads
      /status/{client}      is it working, and if not, why
+     /approve/{client}     choose which reviews show (password)
    ---------------------------------------------------------
    1. Settings
    2. Entry points
    3. Public responses
    4. Refresh (keeps the last good data)
-   5. Google sign-in
-   6. Google reviews: v1alpha and v4
-   7. Helpers
+   5. Approval: new reviews wait until you tick them
+   6. Google sign-in
+   7. Google reviews: v1alpha and v4
+   8. Helpers
    ========================================================= */
 
 /* ---------- 1. Settings ---------- */
@@ -59,12 +62,14 @@ export default {
 /* ---------- 3. Public responses ---------- */
 async function handle(request, env, ctx) {
   const url = new URL(request.url);
-  const match = url.pathname.match(/^\/(reviews|status)\/([a-z0-9-]{1,40})\/?$/);
+  const match = url.pathname.match(/^\/(reviews|status|approve)\/([a-z0-9-]{1,40})\/?$/);
   if (!match) return json({ error: "not_found" }, 404);
 
   const [, route, key] = match;
   const clients = readClients(env);
   if (!Object.hasOwn(clients, key)) return json({ error: "unknown_client" }, 404);
+
+  if (route === "approve") return approvalPage(request, env, key, clients[key]);
 
   const cors = corsHeaders(request, clients[key]);
   if (!cors) return json({ error: "site_not_allowed" }, 403, { Vary: "Origin" });
@@ -78,7 +83,8 @@ async function handle(request, env, ctx) {
       await refreshIfDue(key, env);
       data = await env.REVIEWS.get("reviews:" + key, "json");
     }
-    return json(statusOf(data, await env.REVIEWS.get("status:" + key, "json")), 200, cors);
+    const sorted = data ? await sortReviews(data, clients[key], key, env) : null;
+    return json(statusOf(data, sorted, await env.REVIEWS.get("status:" + key, "json")), 200, cors);
   }
 
   if (!data) {
@@ -93,13 +99,15 @@ async function handle(request, env, ctx) {
     ctx.waitUntil(refreshIfDue(key, env));
   }
 
-  return json(data, 200, { ...cors, "Cache-Control": "public, max-age=" + SETTINGS.browserCacheSeconds });
+  const { shown } = await sortReviews(data, clients[key], key, env);
+  return json({ ...data, reviews: shown }, 200, { ...cors, "Cache-Control": "public, max-age=" + SETTINGS.browserCacheSeconds });
 }
 
-function statusOf(data, status) {
+function statusOf(data, sorted, status) {
   return {
     working: !!data && (!status || !status.error || status.error === "in_progress"),
-    reviewsShown: data ? data.reviews.length : 0,
+    reviewsShown: sorted ? sorted.shown.length : 0,
+    reviewsWaiting: sorted ? sorted.waiting.length : 0,
     rating: data ? data.business.rating : null,
     reviewCount: data ? data.business.reviewCount : null,
     lastGoodRefresh: data ? data.fetchedAt : null,
@@ -193,7 +201,192 @@ function hideReviews(reviews, hide) {
   return Array.isArray(hide) && hide.length ? reviews.filter((r) => !hide.includes(r.id)) : reviews;
 }
 
-/* ---------- 5. Google sign-in ---------- */
+/* ---------- 5. Approval: new reviews wait until you tick them ---------- */
+
+// Every public answer goes through here, so a waiting review never leaves the Worker.
+async function sortReviews(data, client, key, env) {
+  if (!client.approval) return { shown: data.reviews, waiting: [], off: [] };
+  const choices = (await env.REVIEWS.get("approvals:" + key, "json")) || {};
+  return sortByChoice(data.reviews, choices);
+}
+
+// A choice holds for the words and stars you saw. An edited review waits again.
+async function sortByChoice(reviews, choices) {
+  const sorted = { shown: [], waiting: [], off: [] };
+  for (const r of reviews) {
+    const choice = Object.hasOwn(choices, r.id) ? choices[r.id] : null;
+    if (!choice || choice.seen !== (await fingerprint(r))) sorted.waiting.push(r);
+    else if (choice.show === true) sorted.shown.push(r);
+    else sorted.off.push(r);
+  }
+  return sorted;
+}
+
+async function fingerprint(r) {
+  return (await sha256(r.rating + "|" + r.text)).slice(0, 16);
+}
+
+async function approvalPage(request, env, key, client) {
+  if (!client.approval) return html("Approval is off", "<p>Add <code>\"approval\": true</code> to this client in CLIENTS.</p>", 404);
+  if (!env.APPROVAL_PASSWORD) return html("No password yet", "<p>Add APPROVAL_PASSWORD as a secret in Cloudflare. Until then, new reviews stay off the site.</p>", 503);
+  if (!(await passwordIsRight(request, env))) {
+    return html("Password needed", "<p>Reload this page and enter the password. The user name can be anything.</p>", 401, { "WWW-Authenticate": 'Basic realm="Review approval", charset="UTF-8"' });
+  }
+  if (!["GET", "HEAD", "POST"].includes(request.method)) return html("Not allowed", "", 405);
+
+  const data = (await env.REVIEWS.get("reviews:" + key, "json")) || (await refreshIfDue(key, env));
+  if (!data) return html("No reviews yet", "<p>Open /status/" + key + " to see why.</p>", 503);
+
+  let choices = (await env.REVIEWS.get("approvals:" + key, "json")) || {};
+  let saved = false;
+  if (request.method === "POST") {
+    // The browser sends the password by itself, so accept a form from this page only.
+    if (request.headers.get("Origin") !== new URL(request.url).origin) return html("Not allowed", "", 403);
+    choices = readChoices(await request.formData(), data.reviews, choices);
+    await env.REVIEWS.put("approvals:" + key, JSON.stringify(choices));
+    saved = true;
+  }
+  return html("Reviews for " + (client.name || key), await approvalForm(await sortByChoice(data.reviews, choices), saved));
+}
+
+// "seen" holds the fingerprint of the review as the page showed it.
+function readChoices(form, reviews, before) {
+  const known = new Set(reviews.map((r) => r.id));
+  const ticked = new Set(form.getAll("show"));
+  const choices = { ...before };
+  for (const value of form.getAll("seen")) {
+    const seen = String(value).slice(0, 16);
+    const id = String(value).slice(17);
+    if (known.has(id)) choices[id] = { show: ticked.has(id), seen };
+  }
+  return choices;
+}
+
+async function passwordIsRight(request, env) {
+  const match = (request.headers.get("Authorization") || "").match(/^Basic ([A-Za-z0-9+/=]+)$/i);
+  if (!match) return false;
+  let given;
+  try {
+    given = new TextDecoder().decode(Uint8Array.from(atob(match[1]), (c) => c.charCodeAt(0)));
+  } catch {
+    return false;
+  }
+  // Compare hashes, so that the time it takes says nothing about the password.
+  return (await sha256(given.slice(given.indexOf(":") + 1))) === (await sha256(env.APPROVAL_PASSWORD));
+}
+
+async function approvalForm(sorted, saved) {
+  const group = async (title, list, ticked) => {
+    if (!list.length) return "";
+    const cards = await Promise.all(list.map((r) => approvalCard(r, ticked)));
+    return "<h2>" + title + " (" + list.length + ")</h2>" + cards.join("");
+  };
+  return (saved ? '<p class="saved" role="status">Saved. The site shows the change within about an hour.</p>' : "") +
+    "<p>Tick the reviews to show on the site. Reviews that you leave unticked stay off.</p>" +
+    '<form method="post">' +
+    (await group("New, waiting for you", sorted.waiting, false)) +
+    (await group("On the site", sorted.shown, true)) +
+    (await group("Off the site", sorted.off, false)) +
+    '<div class="bar"><button type="submit">Save</button></div></form>';
+}
+
+async function approvalCard(r, ticked) {
+  const date = r.createTime ? r.createTime.slice(0, 10) : "";
+  return '<label class="card"><input type="checkbox" name="show" value="' + escapeHtml(r.id) + '"' + (ticked ? " checked" : "") + ">" +
+    '<input type="hidden" name="seen" value="' + (await fingerprint(r)) + " " + escapeHtml(r.id) + '">' +
+    "<span><strong>" + escapeHtml(r.author.name) + "</strong> <small>" + r.rating + (r.rating === 1 ? " star" : " stars") + (date ? ", " + escapeHtml(date) : "") + "</small>" +
+    '<span class="text">' + escapeHtml(r.text) + "</span></span></label>";
+}
+
+const PAGE_CSS = `
+  body {
+    max-width: 720px;
+    margin: 0 auto;
+    padding: 32px 20px 0;
+    font: 16px/1.5 system-ui, sans-serif;
+    color: #1d1d1f;
+    background: #fff;
+  }
+  h1 {
+    margin: 0 0 8px;
+    font-size: 28px;
+    line-height: 1.2;
+  }
+  h2 {
+    margin: 32px 0 12px;
+    font-size: 18px;
+  }
+  .card {
+    display: flex;
+    gap: 14px;
+    margin-bottom: 10px;
+    padding: 16px;
+    border: 1px solid #d5d5da;
+    border-radius: 10px;
+    cursor: pointer;
+  }
+  .card:has(input:checked) {
+    border-color: #1a7f4b;
+    background: #f2faf5;
+  }
+  .card input {
+    flex: none;
+    width: 20px;
+    height: 20px;
+    margin: 2px 0 0;
+    accent-color: #1a7f4b;
+  }
+  .text {
+    display: block;
+    margin-top: 4px;
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+  }
+  small {
+    color: #5f5f66;
+  }
+  .saved {
+    padding: 10px 14px;
+    border-radius: 8px;
+    background: #e3f4ea;
+  }
+  .bar {
+    position: sticky;
+    bottom: 0;
+    padding: 16px 0;
+    background: #fff;
+  }
+  button {
+    width: 100%;
+    padding: 14px;
+    border: 0;
+    border-radius: 10px;
+    font: inherit;
+    font-weight: 600;
+    color: #fff;
+    background: #1d1d1f;
+    cursor: pointer;
+  }
+`;
+
+function html(title, body, status, headers) {
+  return new Response(
+    '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">' +
+    '<meta name="robots" content="noindex"><title>' + escapeHtml(title) + "</title><style>" + PAGE_CSS + "</style></head><body><h1>" + escapeHtml(title) + "</h1>" + body + "</body></html>",
+    {
+      status: status || 200,
+      headers: {
+        "Content-Type": "text/html; charset=utf-8",
+        "Cache-Control": "no-store",
+        "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+        "X-Content-Type-Options": "nosniff",
+        ...headers
+      }
+    }
+  );
+}
+
+/* ---------- 6. Google sign-in ---------- */
 async function accessToken(env) {
   if (!env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET || !env.GOOGLE_REFRESH_TOKEN) {
     throw new GoogleError("missing_secret", "a Google secret is not set");
@@ -212,7 +405,7 @@ async function accessToken(env) {
   return body.access_token;
 }
 
-/* ---------- 6. Google reviews: v1alpha and v4 ---------- */
+/* ---------- 7. Google reviews: v1alpha and v4 ---------- */
 
 // Business Profile Reviews API, launched December 8, 2026. Alpha: it can change.
 async function readV1(client, token) {
@@ -286,7 +479,7 @@ function isUsable(r) {
   return r.id && r.rating >= 1 && r.rating <= 5 && r.text.trim() !== "";
 }
 
-/* ---------- 7. Helpers ---------- */
+/* ---------- 8. Helpers ---------- */
 class GoogleError extends Error {
   constructor(code, message) {
     super(message);
@@ -321,6 +514,15 @@ function readClients(env) {
   const raw = env.CLIENTS;
   const clients = typeof raw === "string" ? JSON.parse(raw) : raw;
   return clients && typeof clients === "object" ? clients : {};
+}
+
+async function sha256(text) {
+  const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return Array.from(new Uint8Array(bytes), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+function escapeHtml(text) {
+  return String(text).replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) + ";");
 }
 
 function httpsOrNull(value) {

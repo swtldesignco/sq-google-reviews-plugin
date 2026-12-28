@@ -13,6 +13,7 @@
   "kv_namespaces": [{ "binding": "REVIEWS", "id": "PASTE_KV_NAMESPACE_ID" }],
 
   // Secrets are set in Cloudflare. Never write their values in this file.
+  // APPROVAL_PASSWORD is also needed when a client has "approval": true.
   "secrets": { "required": ["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "GOOGLE_REFRESH_TOKEN"] },
 
   // One entry per client. The key goes in data-source on the client's site.

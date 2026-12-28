@@ -122,6 +122,15 @@ Put a native List Section right above the reviews section. Give each item the re
 5. Deploy, then add the daily cron `15 9 * * *`.
 6. In the Code Block, set `data-source` to the client key and `data-endpoint` to the Worker address.
 
+### Approve reviews before they show
+
+Add `"approval": true` to a client, and set a secret named `APPROVAL_PASSWORD` in Cloudflare. Make it long and random.
+
+- New reviews then stay off the site until you tick them at `/approve/{client}`. The user name can be anything.
+- Your choices stay when the daily refresh runs. If a reviewer edits the words or the stars, that review waits again.
+- `/status/{client}` shows how many reviews are waiting. Nothing sends you a message about them.
+- A change shows on the site within about an hour. The rating and the number of reviews still come from Google.
+
 `/status/{client}` says if a client works and, if not, how to fix it. It uses Google's Business Profile Reviews API (v1alpha, an early version). To use the older API v4, add `"api": "v4"` and `"account"` to the client.
 
 The Worker has been tested only with made-up Google answers so far, not yet with Google itself. Run the tests with `npm test` in `worker/`.

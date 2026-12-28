@@ -213,3 +213,90 @@ test("unknown clients and addresses give 404, CLIENTS may be text, secrets never
   assert.equal(s.problem, "missing_secret");
   assert.ok(!JSON.stringify(s).includes("\"secret\""));
 });
+
+/* ---------- Approval ---------- */
+const PASS = "Basic " + btoa("anyone:open sesame: yes");
+const ids = async (env) => (await (await get(env, "/reviews/acme", { Origin: SITE })).json()).reviews.map((r) => r.id);
+const approvalEnv = (client) => Object.assign(makeEnv({ approval: true, ...client }), { APPROVAL_PASSWORD: "open sesame: yes" });
+const openPage = async (env) => (await get(env, "/approve/acme", { Authorization: PASS })).text();
+
+// Sends the page's own form, with these IDs ticked.
+function save(env, page, show, headers) {
+  const body = new URLSearchParams();
+  for (const m of page.matchAll(/name="seen" value="([^"]+)"/g)) body.append("seen", m[1]);
+  for (const id of show) body.append("show", id);
+  return worker.fetch(new Request("https://w.dev/approve/acme", { method: "POST", body, headers: { Authorization: PASS, Origin: "https://w.dev", ...headers } }), env, ctx());
+}
+
+test("approval: new reviews stay off the site until they are ticked", async () => {
+  const env = approvalEnv();
+  await cron(env);
+  const first = await get(env, "/reviews/acme", { Origin: SITE });
+  assert.ok(!(await first.text()).includes("Review 1"));
+  let s = await (await get(env, "/status/acme")).json();
+  assert.deepEqual([s.working, s.reviewsShown, s.reviewsWaiting], [true, 0, 2]);
+
+  const res = await save(env, await openPage(env), ["r2"]);
+  assert.equal(res.status, 200);
+  assert.deepEqual(await ids(env), ["r2"]);
+  s = await (await get(env, "/status/acme")).json();
+  assert.deepEqual([s.reviewsShown, s.reviewsWaiting], [1, 0]);
+
+  // The next day's new review waits, and the choices stay.
+  google.reviews = () => Response.json({ reviews: [v1Review(3), v1Review(1), v1Review(2)] });
+  await cron(env);
+  assert.deepEqual(await ids(env), ["r2"]);
+  assert.match(await openPage(env), /waiting for you \(1\)/);
+  assert.equal(env.REVIEWS.options.get("approvals:acme"), undefined); // choices do not expire
+
+  // Untick it again.
+  await save(env, await openPage(env), []);
+  assert.deepEqual(await ids(env), []);
+});
+
+test("approval: an edited review waits again, a new reply does not matter", async () => {
+  const env = approvalEnv();
+  await cron(env);
+  await save(env, await openPage(env), ["r1", "r2"]);
+  google.reviews = () => Response.json({ reviews: [
+    v1Review(1, { comment: "Now it names a treatment", updateTime: "2026-12-20T00:00:00Z" }),
+    v1Review(2, { updateTime: "2026-12-20T00:00:00Z", reviewReply: { comment: "Thanks" } })
+  ] });
+  const before = await openPage(env);
+  await cron(env);
+  assert.deepEqual(await ids(env), ["r2"]);
+  // A page opened before the edit can't approve the new words.
+  await save(env, before, ["r1", "r2"]);
+  assert.deepEqual(await ids(env), ["r2"]);
+});
+
+test("approval: the page needs the password, a form from itself, and approval switched on", async () => {
+  const env = approvalEnv();
+  await cron(env);
+  for (const auth of [undefined, "Basic " + btoa("anyone:wrong"), "Basic " + btoa("anyone:"), "Basic %%%", "Bearer x"]) {
+    const res = await get(env, "/approve/acme", auth ? { Authorization: auth } : {});
+    assert.equal(res.status, 401);
+    assert.ok(!(await res.text()).includes("Review 1"));
+  }
+  const page = await openPage(env);
+  assert.equal((await save(env, page, ["r1"], { Origin: "https://evil.example" })).status, 403);
+  assert.equal((await save(env, page, ["r1"], { Authorization: "Basic " + btoa("anyone:wrong") })).status, 401);
+  assert.deepEqual(await ids(env), []);
+
+  delete env.APPROVAL_PASSWORD;
+  assert.equal((await get(env, "/approve/acme", { Authorization: "Basic " + btoa("anyone:undefined") })).status, 503);
+  assert.deepEqual(await ids(env), []); // no password: still nothing unapproved on the site
+  assert.equal((await get(Object.assign(makeEnv(), { APPROVAL_PASSWORD: "x" }), "/approve/acme")).status, 404);
+});
+
+test("approval: review text can't run code on the page, and unknown IDs are not saved", async () => {
+  const env = approvalEnv();
+  google.reviews = () => Response.json({ reviews: [v1Review(1, { comment: '<script>alert("x")</script>', reviewer: { displayName: '"><img src=x>' } })] });
+  await cron(env);
+  const page = await openPage(env);
+  assert.ok(!page.includes("<script>") && !page.includes("<img"));
+  const fake = page.replace("<form", '<input name="seen" value="0123456789abcdef __proto__"><form');
+  await save(env, fake, ["r1", "__proto__"]);
+  assert.deepEqual(Object.keys(JSON.parse(env.REVIEWS.store.get("approvals:acme"))), ["r1"]);
+  assert.deepEqual(await ids(env), ["r1"]);
+});
