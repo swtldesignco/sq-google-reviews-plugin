@@ -2,7 +2,7 @@
 
 Google reviews for Squarespace 7.1 that use the site's own fonts and colors. The cards are native headings and paragraphs, so Site Styles and section color themes apply.
 
-- Grid or carousel layout
+- Grid, carousel, or a slow marquee that never ends
 - An initial circle for each reviewer, with your own photo as an option
 - No fixed heights: the block resizes in the Squarespace editor
 
@@ -53,7 +53,11 @@ The "Write a review" button shows only when `writeReviewUrl` is set. It opens th
 |---|---|---|
 | `data-source` | `#element-id`, a client key in your Worker, or a full https address | required |
 | `data-endpoint` | Worker address, needed with a client key | |
-| `data-layout` | `grid`, `carousel` | `grid` |
+| `data-layout` | `grid`, `carousel`, `marquee` | `grid` |
+| `data-speed` | Marquee speed, 5 to 200 pixels per second | `30` |
+| `data-rows` | Marquee rows, 1 to 3. Every second row moves the other way | `1` |
+| `data-more-button` | `true`, `false` | `true` |
+| `data-more-label` | Text of that button | `See more reviews` |
 | `data-columns` | 1 to 6 | `3` |
 | `data-max` | Most reviews to show | `12` |
 | `data-min-stars` | 1 to 5 | `1` |
@@ -68,6 +72,14 @@ The "Write a review" button shows only when `writeReviewUrl` is set. It opens th
 | `data-replies` | `true`, `false` | `false` |
 
 Add `?reviews-debug` to the page address to see each reviewer, their review ID and the picture used.
+
+### The "See more reviews" button
+
+It opens the business's Google listing in a new tab, and shows only when `reviewsUrl` is set. It uses the site's secondary button style.
+
+### Marquee
+
+`data-layout="marquee"` moves the cards sideways without end. It pauses on hover, on keyboard focus, while a review is open, and with its own pause button. Visitors can also drag or swipe it. It stops when it is off screen. Visitors whose device asks for less motion see the grid.
 
 ### Style options
 
@@ -88,6 +100,7 @@ Colors and spacing are CSS values. Put this above the block in the same Code Blo
 | `--sqgr-star-empty` | Empty stars | Text color, 22% |
 | `--sqgr-head-space` | Space under the rating and the button | Same as `--sqgr-gap` |
 | `--sqgr-gap` | Space between cards | `24px` |
+| `--sqgr-more-space` | Space above "See more reviews" | 1.5 times `--sqgr-gap` |
 | `--sqgr-foot-space` | Space above the "Reviews from Google" line | Same as `--sqgr-gap` |
 | `--sqgr-pad` | Space inside a card | `24px` |
 | `--sqgr-radius` | Card corners | `12px` |

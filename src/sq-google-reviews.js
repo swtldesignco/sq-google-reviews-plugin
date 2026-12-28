@@ -9,13 +9,17 @@
 
    data-source      "#element-id" of JSON on the page | client key in your Worker | full https URL
    data-endpoint    Worker URL (or set window.sqGoogleReviews = { endpoint: "..." } once)
-   data-layout      grid | carousel                       (default grid)
+   data-layout      grid | carousel | marquee             (default grid)
    data-columns     cards per row on desktop              (default 3)
    data-max         most reviews to show                  (default 12)
    data-min-stars   hide reviews below this rating        (default 1)
    data-sort        newest | rating                       (default newest)
    data-lines       lines of text before "Read more"      (default 5)
    data-card-size   auto | equal                          (default auto)
+   data-speed       marquee speed in px per second        (default 30)
+   data-rows        marquee rows, 1 to 3                  (default 1)
+   data-more-button true | false, link to the profile     (default true)
+   data-more-label  text of that button                   (default See more reviews)
    data-avatar      initial | google                      (default initial)
    data-avatar-size circle size in px                     (default 48)
    data-avatar-colors theme | rotate                      (default theme)
@@ -39,7 +43,9 @@
   var ICON = {
     star: '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill-rule="evenodd" clip-rule="evenodd" d="M10.788 3.21c.448-1.077 1.976-1.077 2.424 0l2.082 5.006 5.404.434c1.164.093 1.636 1.545.749 2.305l-4.117 3.527 1.257 5.273c.271 1.136-.964 2.033-1.96 1.425L12 18.354 7.373 21.18c-.996.608-2.231-.29-1.96-1.425l1.257-5.273-4.117-3.527c-.887-.76-.415-2.212.749-2.305l5.404-.434 2.082-5.005Z"/></svg>',
     left: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M10.5 19.5 3 12m0 0 7.5-7.5M3 12h18"/></svg>',
-    right: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M13.5 4.5 21 12m0 0-7.5 7.5M21 12H3"/></svg>'
+    right: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M13.5 4.5 21 12m0 0-7.5 7.5M21 12H3"/></svg>',
+    pause: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M15.75 5.25v13.5m-7.5-13.5v13.5"/></svg>',
+    play: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5.25 5.653c0-.856.917-1.398 1.667-.986l11.54 6.347a1.125 1.125 0 0 1 0 1.972l-11.54 6.347a1.125 1.125 0 0 1-1.667-.986V5.653Z"/></svg>'
   };
 
   /* ---------- 2. Helpers ---------- */
@@ -102,6 +108,10 @@
     return document.body.classList.contains("sqs-edit-mode-active");
   }
 
+  function reducedMotion() {
+    return !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  }
+
   function timeAgo(iso) {
     var then = new Date(iso);
     if (isNaN(then)) return "";
@@ -131,13 +141,18 @@
     return {
       source: (d.source || "").trim(),
       endpoint: (d.endpoint || globalCfg.endpoint || "").replace(/\/+$/, ""),
-      layout: d.layout === "carousel" ? "carousel" : "grid",
+      // A visitor who asks for less motion gets the grid in place of the marquee.
+      layout: d.layout === "carousel" ? "carousel" : d.layout === "marquee" && !reducedMotion() ? "marquee" : "grid",
       columns: Math.max(1, Math.min(6, Math.round(num(d.columns, 3)))),
       max: Math.max(1, Math.round(num(d.max, 12))),
       minStars: Math.max(1, Math.min(5, Math.round(num(d.minStars, 1)))),
       sort: d.sort === "rating" ? "rating" : "newest",
       lines: Math.max(1, Math.round(num(d.lines, 5))),
       cardSize: d.cardSize === "equal" ? "equal" : "auto",
+      speed: Math.max(5, Math.min(200, num(d.speed, 30))),
+      rows: Math.max(1, Math.min(3, Math.round(num(d.rows, 1)))),
+      moreButton: bool(d.moreButton, true),
+      moreLabel: (d.moreLabel || "").trim() || "See more reviews",
       avatar: d.avatar === "google" ? "google" : "initial",
       avatarSize: Math.max(24, Math.min(120, num(d.avatarSize, 48))),
       avatarColors: d.avatarColors === "rotate" ? "rotate" : "theme",
@@ -352,7 +367,7 @@
     return '<span class="sqgr-avatar is-initial"' + style + ' aria-hidden="true">' + esc(initialOf(name)) + "</span>";
   }
 
-  function cardHtml(review, opts, photo) {
+  function cardHtml(review, opts, photo, index) {
     var author = review.author || {};
     var name = author.name || "Google user";
     var profile = safeUrl(author.profileUrl);
@@ -361,7 +376,7 @@
     var meta = '<time datetime="' + esc(review.createTime) + '">' + esc(timeAgo(review.createTime)) + "</time>";
     if (review.translated) meta += ' <span class="sqgr-dot" aria-hidden="true">·</span> Translated by Google';
 
-    var html = '<article class="sqgr-card" role="listitem">' +
+    var html = '<article class="sqgr-card" role="listitem" data-card="' + index + '">' +
       '<header class="sqgr-card-head">' + avatarHtml(review, opts, photo) +
       '<div class="sqgr-who"><h4 class="sqgr-name">' + nameHtml + "</h4>" +
       '<p class="sqsrte-small sqgr-meta">' + meta + "</p></div></header>" +
@@ -409,7 +424,11 @@
       notes.push(opts.minStars === 5 ? "Showing 5 star reviews from Google." : opts.minStars === 4 ? "Showing 4 and 5 star reviews from Google." : "Showing " + opts.minStars + " to 5 star reviews from Google.");
     }
     var from = link ? '<a href="' + esc(link) + '" target="_blank" rel="noopener">Reviews from Google</a>' : "Reviews from Google";
-    var html = '<div class="sqgr-foot"><div class="sqgr-notes">' +
+    var html = "";
+    if (opts.moreButton && link) {
+      html += '<div class="sqgr-cta"><a class="sqs-block-button-element--small sqs-button-element--secondary sqs-block-button-element sqgr-see-more" href="' + esc(link) + '" target="_blank" rel="noopener">' + esc(opts.moreLabel) + "</a></div>";
+    }
+    html += '<div class="sqgr-foot"><div class="sqgr-notes">' +
       '<p class="sqsrte-small sqgr-attrib">' + from + "</p>" +
       (notes.length ? '<p class="sqsrte-small sqgr-filter">' + esc(notes.join(" ")) + "</p>" : "") +
       "</div>";
@@ -417,6 +436,9 @@
       html += '<div class="sqgr-nav">' +
         '<button type="button" class="sqgr-arrow sqgr-prev" aria-label="Previous reviews">' + ICON.left + "</button>" +
         '<button type="button" class="sqgr-arrow sqgr-next" aria-label="Next reviews">' + ICON.right + "</button></div>";
+    }
+    if (opts.layout === "marquee") {
+      html += '<div class="sqgr-nav"><button type="button" class="sqgr-arrow sqgr-pause" aria-label="Pause reviews">' + ICON.pause + "</button></div>";
     }
     return html + "</div>";
   }
@@ -428,7 +450,7 @@
     hidePhotoSection(photoSection);
 
     var report = [];
-    var cards = reviews.map(function (r) {
+    var cards = reviews.map(function (r, index) {
       var photo = matchPhoto(r, photoItems);
       report.push({
         name: (r.author && r.author.name) || "",
@@ -436,19 +458,22 @@
         avatar: photo ? (photo.item.forceInitial || !photo.item.image ? "initial (list)" : "photo") : opts.avatar === "google" && r.author && r.author.photoUrl ? "google photo" : "initial",
         matchedBy: photo ? photo.by : ""
       });
-      return cardHtml(r, opts, photo);
-    }).join("");
+      return cardHtml(r, opts, photo, index);
+    });
+    var track = opts.layout === "marquee" ? marqueeHtml(cards, opts) :
+      '<div class="sqgr-track" role="list"' + (opts.layout === "carousel" ? ' tabindex="0"' : "") + ">" + cards.join("") + "</div>";
 
     el.innerHTML = '<div class="sqgr" data-layout="' + opts.layout + '" data-card-size="' + opts.cardSize + '" role="region" aria-label="Google reviews"' +
       ' style="--sqgr-cols:' + opts.columns + ";--sqgr-cols-md:" + Math.min(opts.columns, 2) + ";--sqgr-lines:" + opts.lines + ";--sqgr-avatar-size:" + opts.avatarSize + 'px">' +
       summaryHtml(data, opts) +
-      '<div class="sqgr-track" role="list"' + (opts.layout === "carousel" ? ' tabindex="0"' : "") + ">" + cards + "</div>" +
+      track +
       footHtml(data, opts) + "</div>";
 
     var root = el.firstChild;
     headingFont(root);
     wireReadMore(root);
     if (opts.layout === "carousel") wireCarousel(root);
+    if (opts.layout === "marquee" && reviews.length) wireMarquee(root, opts);
 
     if (DEBUG || (isEditor() && !reviews.length)) {
       debugPanel(el, report, photoSection, photoItems, data, reviews.length);
@@ -456,10 +481,20 @@
   }
 
   /* ---------- 8. Read more ---------- */
+  // In a marquee the same review is on the page more than once: keep the copies in step.
+  function setOpen(root, index, open) {
+    Array.prototype.forEach.call(root.querySelectorAll('.sqgr-card[data-card="' + index + '"]'), function (card) {
+      var btn = card.querySelector(".sqgr-more");
+      card.classList.toggle("is-open", open);
+      btn.setAttribute("aria-expanded", open ? "true" : "false");
+      btn.textContent = open ? "Show less" : "Read more";
+    });
+    root.dispatchEvent(new CustomEvent("sqgr:open"));
+  }
+
   function wireReadMore(root) {
-    var texts = root.querySelectorAll(".sqgr-card");
     function check() {
-      Array.prototype.forEach.call(texts, function (card) {
+      Array.prototype.forEach.call(root.querySelectorAll(".sqgr-card"), function (card) {
         var p = card.querySelector(".sqgr-text");
         var btn = card.querySelector(".sqgr-more");
         if (!p || !btn || card.classList.contains("is-open")) return;
@@ -470,9 +505,7 @@
       var btn = e.target.closest(".sqgr-more");
       if (!btn) return;
       var card = btn.closest(".sqgr-card");
-      var open = card.classList.toggle("is-open");
-      btn.setAttribute("aria-expanded", open ? "true" : "false");
-      btn.textContent = open ? "Show less" : "Read more";
+      setOpen(root, card.getAttribute("data-card"), !card.classList.contains("is-open"));
     });
     requestAnimationFrame(check);
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(check);
@@ -490,7 +523,7 @@
     var track = root.querySelector(".sqgr-track");
     var prev = root.querySelector(".sqgr-prev");
     var next = root.querySelector(".sqgr-next");
-    var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    var reduce = reducedMotion();
 
     function step() {
       var card = track.querySelector(".sqgr-card");
@@ -518,7 +551,201 @@
     update();
   }
 
-  /* ---------- 10. Debug ---------- */
+  /* ---------- 10. Marquee ---------- */
+  function marqueeHtml(cards, opts) {
+    var rows = Math.min(opts.rows, cards.length) || 1;
+    var html = "";
+    for (var i = 0; i < rows; i++) {
+      html += '<div class="sqgr-row"><div class="sqgr-rail" role="list">' +
+        cards.filter(function (card, index) { return index % rows === i; }).join("") + "</div></div>";
+    }
+    return '<div class="sqgr-track">' + html + "</div>";
+  }
+
+  function wireMarquee(root, opts) {
+    var track = root.querySelector(".sqgr-track");
+    var button = root.querySelector(".sqgr-pause");
+    var hover = false;
+    var focus = false;
+    var stopped = false;
+    var shown = false; // true while the button shows "play"
+    var visible = !window.IntersectionObserver;
+    var frame = 0;
+    var last = 0;
+
+    var rows = Array.prototype.map.call(track.querySelectorAll(".sqgr-row"), function (el, i) {
+      var rail = el.firstChild;
+      return {
+        el: el,
+        rail: rail,
+        originals: Array.prototype.slice.call(rail.children),
+        base: opts.speed * (i % 2 ? -1 : 1), // every second row moves the other way
+        speed: 0,
+        x: 0,
+        width: 0,
+        drag: null
+      };
+    });
+
+    function opened() {
+      return !!root.querySelector(".sqgr-card.is-open");
+    }
+    function paused() {
+      return stopped || hover || focus || opened();
+    }
+
+    // One set of cards, then as many copies as it takes to fill the row.
+    function measure() {
+      rows.forEach(function (row) {
+        var first = row.originals[0].getBoundingClientRect();
+        var end = row.originals[row.originals.length - 1].getBoundingClientRect();
+        var gap = parseFloat(getComputedStyle(row.rail).columnGap) || 0;
+        row.width = end.right - first.left + gap;
+        if (!(row.width > gap)) return;
+        var sets = Math.ceil(row.el.clientWidth / row.width) + 1;
+        var have = row.rail.children.length / row.originals.length;
+        for (; have < sets; have++) {
+          row.originals.forEach(function (card) {
+            var copy = card.cloneNode(true);
+            copy.setAttribute("aria-hidden", "true");
+            Array.prototype.forEach.call(copy.querySelectorAll("a, button"), function (node) { node.tabIndex = -1; });
+            row.rail.appendChild(copy);
+          });
+        }
+        place(row);
+      });
+    }
+
+    function place(row) {
+      if (!row.width) return;
+      row.x = ((row.x % row.width) + row.width) % row.width;
+      row.rail.style.transform = "translate3d(" + -row.x + "px,0,0)";
+    }
+
+    function tick(now) {
+      var dt = Math.min(0.05, last ? (now - last) / 1000 : 0);
+      var hold = paused();
+      var moving = false;
+      last = now;
+      rows.forEach(function (row) {
+        if (row.drag) return;
+        // Ease into and out of a pause, and out of a flick.
+        var target = hold ? 0 : row.base;
+        row.speed += (target - row.speed) * (1 - Math.exp(-dt * 5));
+        if (hold && Math.abs(row.speed) < 1) row.speed = 0;
+        row.x += row.speed * dt;
+        place(row);
+        if (row.speed || !hold) moving = true;
+      });
+      frame = moving && visible && !document.hidden && root.isConnected ? requestAnimationFrame(tick) : 0;
+    }
+
+    function wake() {
+      var play = stopped || opened();
+      if (play !== shown) {
+        shown = play;
+        button.innerHTML = play ? ICON.play : ICON.pause;
+        button.setAttribute("aria-label", play ? "Play reviews" : "Pause reviews");
+      }
+      if (frame || !visible || document.hidden) return;
+      last = 0;
+      frame = requestAnimationFrame(tick);
+    }
+
+    // Pause on hover (mouse only: a finger has no hover)
+    track.addEventListener("pointerenter", function (e) {
+      if (e.pointerType === "mouse") { hover = true; wake(); }
+    });
+    track.addEventListener("pointerleave", function (e) {
+      if (e.pointerType === "mouse") { hover = false; wake(); }
+    });
+
+    // Pause on keyboard focus, and bring the focused card into view
+    track.addEventListener("focusin", function (e) {
+      if (!e.target.matches(":focus-visible")) return;
+      focus = true;
+      rows.forEach(function (row) {
+        var card = row.el.contains(e.target) && e.target.closest(".sqgr-card");
+        if (!card) return;
+        row.el.scrollLeft = 0;
+        row.speed = 0;
+        row.x = card.getBoundingClientRect().left - row.rail.getBoundingClientRect().left;
+        place(row);
+      });
+      wake();
+    });
+    track.addEventListener("focusout", function () { focus = false; wake(); });
+
+    button.addEventListener("click", function () {
+      if (stopped || opened()) {
+        stopped = false;
+        Array.prototype.forEach.call(root.querySelectorAll(".sqgr-card.is-open"), function (card) {
+          if (card.classList.contains("is-open")) setOpen(root, card.getAttribute("data-card"), false);
+        });
+      } else {
+        stopped = true;
+      }
+      wake();
+    });
+    root.addEventListener("sqgr:open", wake);
+
+    // Drag or swipe a row
+    rows.forEach(function (row) {
+      row.el.addEventListener("scroll", function () { row.el.scrollLeft = 0; });
+      row.el.addEventListener("dragstart", function (e) { e.preventDefault(); });
+      row.el.addEventListener("pointerdown", function (e) {
+        if (e.button) return;
+        row.dragged = false;
+        row.press = { id: e.pointerId, from: e.clientX };
+      });
+      row.el.addEventListener("pointermove", function (e) {
+        if (!row.press || row.press.id !== e.pointerId) return;
+        if (!row.drag) {
+          if (Math.abs(e.clientX - row.press.from) < 6) return;
+          row.drag = { x: e.clientX, t: e.timeStamp };
+          row.dragged = true;
+          row.speed = 0;
+          row.el.setPointerCapture(e.pointerId);
+          return;
+        }
+        var dx = row.drag.x - e.clientX;
+        var dt = Math.max(1, e.timeStamp - row.drag.t) / 1000;
+        row.speed = Math.max(-1500, Math.min(1500, row.speed * 0.6 + (dx / dt) * 0.4));
+        row.x += dx;
+        row.drag = { x: e.clientX, t: e.timeStamp };
+        place(row);
+      });
+      function release(e) {
+        if (!row.press || row.press.id !== e.pointerId) return;
+        if (row.drag && e.timeStamp - row.drag.t > 80) row.speed = 0;
+        row.press = null;
+        row.drag = null;
+        wake();
+      }
+      window.addEventListener("pointerup", release);
+      window.addEventListener("pointercancel", release);
+      // A drag that ends on a link or button must not press it.
+      row.el.addEventListener("click", function (e) {
+        if (!row.dragged) return;
+        row.dragged = false;
+        e.preventDefault();
+        e.stopPropagation();
+      }, true);
+    });
+
+    document.addEventListener("visibilitychange", wake);
+    if (window.IntersectionObserver) {
+      new IntersectionObserver(function (entries) {
+        visible = entries[entries.length - 1].isIntersecting;
+        wake();
+      }).observe(track);
+    }
+    if (window.ResizeObserver) new ResizeObserver(measure).observe(track);
+    measure();
+    wake();
+  }
+
+  /* ---------- 11. Debug ---------- */
   function debugPanel(el, report, section, items, data, shown) {
     var unused = items.filter(function (it) { return !it.used; });
     var rows = report.map(function (r) {
@@ -542,7 +769,7 @@
     if (window.console) console.warn("[sq-google-reviews]", err);
   }
 
-  /* ---------- 11. Init ---------- */
+  /* ---------- 12. Init ---------- */
   function init(el) {
     if (el.getAttribute("data-sqgr-ready")) return;
     el.setAttribute("data-sqgr-ready", "1");

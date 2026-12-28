@@ -5,7 +5,10 @@
 - Style options: set star color, spacing, corners and card background as CSS values
   on `.sq-reviews`.
 - `data-card-size="equal"` keeps all cards the same height.
-- Without these settings the block looks the same as 0.1.2.
+- New "See more reviews" button that opens the business's Google listing. On by default;
+  `data-more-button="false"` hides it.
+- New `data-layout="marquee"`: one to three slow rows that never end and pause on hover.
+- Apart from the new button, a block without these settings looks the same as 0.1.2.
 
 ## 0.1.2 (2026-12-28)
 

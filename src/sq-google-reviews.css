@@ -8,12 +8,12 @@
    1. Tokens
    2. Summary row
    3. Grid layout
-   4. Carousel layout
+   4. Carousel and marquee layouts
    5. Cards
    6. Initial circle and photos
    7. Stars
    8. Read more, same-size cards, reply, links
-   9. Footer and arrows
+   9. "See more reviews", footer and arrows
    10. Photo list section (hidden live, shown in editor)
    11. Debug and errors
    12. Reduced motion
@@ -30,6 +30,7 @@
   --sqgr-star-empty: color-mix(in srgb, var(--sqgr-ink) 22%, transparent);
   --sqgr-gap: 24px;
   --sqgr-head-space: var(--sqgr-gap);
+  --sqgr-more-space: calc(var(--sqgr-gap) * 1.5);
   --sqgr-foot-space: var(--sqgr-gap);
   --sqgr-pad: 24px;
   --sqgr-radius: 12px;
@@ -79,8 +80,9 @@
   align-items: start;
 }
 
-/* 4. Carousel layout */
-.sqgr[data-layout="carousel"] {
+/* 4. Carousel and marquee layouts */
+.sqgr[data-layout="carousel"],
+.sqgr[data-layout="marquee"] {
   --sqgr-view: var(--sqgr-cols);
 }
 
@@ -103,14 +105,50 @@
   scroll-snap-align: start;
 }
 
+/* Marquee: one to three rows that move slowly and never end */
+.sqgr[data-layout="marquee"] .sqgr-track {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--sqgr-gap);
+}
+
+.sqgr-row {
+  overflow: hidden;
+  touch-action: pan-y;
+  cursor: grab;
+}
+
+.sqgr-row:active {
+  cursor: grabbing;
+}
+
+.sqgr-rail {
+  display: flex;
+  gap: var(--sqgr-gap);
+  align-items: stretch;
+  will-change: transform;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.sqgr[data-layout="marquee"] .sqgr-card {
+  flex: 0 0 calc((100% - (var(--sqgr-view) - 1) * var(--sqgr-gap)) / var(--sqgr-view));
+}
+
+.sqgr[data-card-size="equal"] .sqgr-rail:has(.is-open) {
+  align-items: flex-start;
+}
+
 @media (max-width: 1024px) {
-  .sqgr[data-layout="carousel"] {
+  .sqgr[data-layout="carousel"],
+  .sqgr[data-layout="marquee"] {
     --sqgr-view: var(--sqgr-cols-md);
   }
 }
 
 @media (max-width: 640px) {
-  .sqgr[data-layout="carousel"] .sqgr-card {
+  .sqgr[data-layout="carousel"] .sqgr-card,
+  .sqgr[data-layout="marquee"] .sqgr-card {
     flex-basis: 86%;
   }
 }
@@ -301,7 +339,13 @@
   color: inherit;
 }
 
-/* 9. Footer and arrows */
+/* 9. "See more reviews", footer and arrows */
+.sqgr-cta {
+  display: flex;
+  justify-content: center;
+  margin-top: var(--sqgr-more-space);
+}
+
 .sqgr-foot {
   display: flex;
   flex-wrap: wrap;
@@ -342,6 +386,7 @@
 .sqgr .sqgr-arrow svg {
   width: 22px;
   height: 22px;
+  pointer-events: none;
   transition: transform 0.25s ease;
 }
 
