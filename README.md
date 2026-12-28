@@ -56,6 +56,7 @@ The "Write a review" button shows only when `writeReviewUrl` is set. It opens th
 | `data-layout` | `grid`, `carousel`, `marquee` | `grid` |
 | `data-speed` | Marquee speed, 5 to 200 pixels per second | `30` |
 | `data-rows` | Marquee rows, 1 to 3. Every second row moves the other way | `1` |
+| `data-width` | Marquee only. `full` runs the reviews edge to edge of the browser. The rating and the buttons stay in the block | `block` |
 | `data-more-button` | `true`, `false` | `true` |
 | `data-more-label` | Text of that button | `See more reviews` |
 | `data-columns` | 1 to 6 | `3` |
@@ -79,7 +80,7 @@ It opens the business's Google listing in a new tab, and shows only when `review
 
 ### Marquee
 
-`data-layout="marquee"` moves the cards sideways without end. It pauses on hover, on keyboard focus, while a review is open, and with its own pause button. Visitors can also drag or swipe it. It stops when it is off screen. Visitors whose device asks for less motion see the grid.
+`data-layout="marquee"` moves the cards sideways without end. It pauses on hover, on keyboard focus, while a review is open, and with its own pause button. Visitors can also drag or swipe it. The pause button sits on the same line as "See more reviews". It stops when it is off screen. Visitors whose device asks for less motion see the grid.
 
 ### Style options
 

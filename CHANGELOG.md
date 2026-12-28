@@ -9,6 +9,7 @@
 - New "See more reviews" button that opens the business's Google listing. On by default;
   `data-more-button="false"` hides it.
 - New `data-layout="marquee"`: one to three slow rows that never end and pause on hover.
+- `data-width="full"` runs the marquee edge to edge; the rating and buttons stay in the block.
 - Worker 0.3.0: with `"approval": true`, new live reviews wait until you tick them on a page with a password.
 - Apart from the new button, a block without these settings looks the same as 0.1.2.
 

@@ -18,6 +18,7 @@
    data-card-size   auto | equal                          (default auto)
    data-speed       marquee speed in px per second        (default 30)
    data-rows        marquee rows, 1 to 3                  (default 1)
+   data-width       block | full, marquee edge to edge    (default block)
    data-more-button true | false, link to the profile     (default true)
    data-more-label  text of that button                   (default See more reviews)
    data-avatar      initial | google                      (default initial)
@@ -151,6 +152,7 @@
       cardSize: d.cardSize === "equal" ? "equal" : "auto",
       speed: Math.max(5, Math.min(200, num(d.speed, 30))),
       rows: Math.max(1, Math.min(3, Math.round(num(d.rows, 1)))),
+      width: d.width === "full" ? "full" : "block",
       moreButton: bool(d.moreButton, true),
       moreLabel: (d.moreLabel || "").trim() || "See more reviews",
       avatar: d.avatar === "google" ? "google" : "initial",
@@ -425,9 +427,10 @@
     }
     var from = link ? '<a href="' + esc(link) + '" target="_blank" rel="noopener">Reviews from Google</a>' : "Reviews from Google";
     var html = "";
-    if (opts.moreButton && link) {
-      html += '<div class="sqgr-cta"><a class="sqs-block-button-element--small sqs-button-element--secondary sqs-block-button-element sqgr-see-more" href="' + esc(link) + '" target="_blank" rel="noopener">' + esc(opts.moreLabel) + "</a></div>";
-    }
+    var more = opts.moreButton && link ? '<a class="sqs-block-button-element--small sqs-button-element--secondary sqs-block-button-element sqgr-see-more" href="' + esc(link) + '" target="_blank" rel="noopener">' + esc(opts.moreLabel) + "</a>" : "";
+    // The marquee's pause button shares the line with "See more reviews".
+    var pause = opts.layout === "marquee" ? '<button type="button" class="sqgr-arrow sqgr-pause" aria-label="Pause reviews">' + ICON.pause + "</button>" : "";
+    if (more || pause) html += '<div class="sqgr-cta">' + more + pause + "</div>";
     html += '<div class="sqgr-foot"><div class="sqgr-notes">' +
       '<p class="sqsrte-small sqgr-attrib">' + from + "</p>" +
       (notes.length ? '<p class="sqsrte-small sqgr-filter">' + esc(notes.join(" ")) + "</p>" : "") +
@@ -436,9 +439,6 @@
       html += '<div class="sqgr-nav">' +
         '<button type="button" class="sqgr-arrow sqgr-prev" aria-label="Previous reviews">' + ICON.left + "</button>" +
         '<button type="button" class="sqgr-arrow sqgr-next" aria-label="Next reviews">' + ICON.right + "</button></div>";
-    }
-    if (opts.layout === "marquee") {
-      html += '<div class="sqgr-nav"><button type="button" class="sqgr-arrow sqgr-pause" aria-label="Pause reviews">' + ICON.pause + "</button></div>";
     }
     return html + "</div>";
   }
@@ -463,7 +463,7 @@
     var track = opts.layout === "marquee" ? marqueeHtml(cards, opts) :
       '<div class="sqgr-track" role="list"' + (opts.layout === "carousel" ? ' tabindex="0"' : "") + ">" + cards.join("") + "</div>";
 
-    el.innerHTML = '<div class="sqgr" data-layout="' + opts.layout + '" data-card-size="' + opts.cardSize + '" role="region" aria-label="Google reviews"' +
+    el.innerHTML = '<div class="sqgr" data-layout="' + opts.layout + '" data-card-size="' + opts.cardSize + '"' + (opts.layout === "marquee" ? ' data-width="' + opts.width + '"' : "") + ' role="region" aria-label="Google reviews"' +
       ' style="--sqgr-cols:' + opts.columns + ";--sqgr-cols-md:" + Math.min(opts.columns, 2) + ";--sqgr-lines:" + opts.lines + ";--sqgr-avatar-size:" + opts.avatarSize + 'px">' +
       summaryHtml(data, opts) +
       track +
@@ -590,6 +590,26 @@
       };
     });
 
+    // data-width="full": the rows reach both edges of the page section, and the
+    // cards keep the size they have in the block. offsetLeft ignores animations.
+    var bleed = 0;
+    function widen() {
+      if (opts.width !== "full") return;
+      var section = root.closest("section") || document.documentElement;
+      var left = 0;
+      for (var node = root; node && node !== section; node = node.offsetParent) {
+        if (!section.contains(node)) {
+          left -= section.offsetLeft;
+          break;
+        }
+        left += node.offsetLeft;
+      }
+      bleed = Math.max(0, left);
+      root.style.setProperty("--sqgr-frame", root.clientWidth + "px");
+      root.style.setProperty("--sqgr-bleed", bleed + "px");
+      root.style.setProperty("--sqgr-full", section.clientWidth + "px");
+    }
+
     function opened() {
       return !!root.querySelector(".sqgr-card.is-open");
     }
@@ -599,6 +619,7 @@
 
     // One set of cards, then as many copies as it takes to fill the row.
     function measure() {
+      widen();
       rows.forEach(function (row) {
         var first = row.originals[0].getBoundingClientRect();
         var end = row.originals[row.originals.length - 1].getBoundingClientRect();
@@ -672,7 +693,7 @@
         if (!card) return;
         row.el.scrollLeft = 0;
         row.speed = 0;
-        row.x = card.getBoundingClientRect().left - row.rail.getBoundingClientRect().left;
+        row.x = Math.max(0, card.getBoundingClientRect().left - row.rail.getBoundingClientRect().left - bleed);
         place(row);
       });
       wake();
@@ -743,8 +764,18 @@
         wake();
       }).observe(track);
     }
-    if (window.ResizeObserver) new ResizeObserver(measure).observe(track);
+    if (window.ResizeObserver) {
+      var watch = new ResizeObserver(measure);
+      watch.observe(root);
+      if (opts.width === "full") watch.observe(root.closest("section") || document.documentElement);
+    }
+    // In the editor a block can move without a change of size.
+    if (opts.width === "full" && isEditor()) {
+      document.addEventListener("pointerup", function () { setTimeout(measure, 400); });
+    }
     measure();
+    // The first card starts in line with the rating.
+    rows.forEach(function (row) { row.x = -bleed; place(row); });
     wake();
   }
 

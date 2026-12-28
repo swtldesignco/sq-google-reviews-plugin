@@ -133,7 +133,14 @@
 }
 
 .sqgr[data-layout="marquee"] .sqgr-card {
-  flex: 0 0 calc((100% - (var(--sqgr-view) - 1) * var(--sqgr-gap)) / var(--sqgr-view));
+  flex: 0 0 calc((var(--sqgr-frame, 100%) - (var(--sqgr-view) - 1) * var(--sqgr-gap)) / var(--sqgr-view));
+}
+
+/* data-width="full": rows run edge to edge, the rest stays in the block.
+   The plugin measures the block and its section and sets these values. */
+.sqgr[data-width="full"] .sqgr-track {
+  width: var(--sqgr-full, 100%);
+  margin-left: calc(var(--sqgr-bleed, 0px) * -1);
 }
 
 .sqgr[data-card-size="equal"] .sqgr-rail:has(.is-open) {
@@ -150,7 +157,7 @@
 @media (max-width: 640px) {
   .sqgr[data-layout="carousel"] .sqgr-card,
   .sqgr[data-layout="marquee"] .sqgr-card {
-    flex-basis: 86%;
+    flex-basis: calc(var(--sqgr-frame, 100%) * 0.86);
   }
 }
 
@@ -345,6 +352,24 @@
   display: flex;
   justify-content: center;
   margin-top: var(--sqgr-more-space);
+}
+
+/* Marquee: the button stays in the middle, the pause button goes to the right */
+.sqgr[data-layout="marquee"] .sqgr-cta {
+  display: grid;
+  grid-template-columns: minmax(48px, 1fr) auto minmax(48px, 1fr);
+  align-items: center;
+  gap: 12px;
+}
+
+.sqgr-cta .sqgr-see-more {
+  grid-column: 2;
+}
+
+.sqgr-cta .sqgr-pause {
+  grid-column: 3;
+  grid-row: 1;
+  justify-self: end;
 }
 
 .sqgr-foot {
