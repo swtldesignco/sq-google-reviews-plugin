@@ -1,5 +1,5 @@
 /* =========================================================
-   sq-google-reviews Worker v0.3.0
+   sq-google-reviews Worker v0.4.0
    Reads each client's Google reviews once a day and serves
    them as JSON to the Squarespace plugin.
 
@@ -16,6 +16,7 @@
 
    Addresses:
      /reviews/{client}     the JSON that the plugin reads
+                           ?pin=id,id adds older reviews, ?all=1 sends all kept
      /status/{client}      is it working, and if not, why
      /approve/{client}     choose which reviews show (password)
    ---------------------------------------------------------
@@ -37,7 +38,9 @@ const SETTINGS = {
   retryMinutes: 15,      // shortest gap between refreshes that visits start
   browserCacheSeconds: 3600,
   pageSize: 50,          // Google's maximum
-  maxReviews: 100,       // newest reviews to keep per client
+  maxReviews: 100,       // newest reviews to send, and to keep unless a client sets "keep"
+  maxKeep: 500,          // most that "keep" can ask for (10 calls to Google)
+  maxPins: 5,
   timeoutMs: 10000
 };
 
@@ -100,7 +103,14 @@ async function handle(request, env, ctx) {
   }
 
   const { shown } = await sortReviews(data, clients[key], key, env);
-  return json({ ...data, reviews: shown }, 200, { ...cors, "Cache-Control": "public, max-age=" + SETTINGS.browserCacheSeconds });
+  return json({ ...data, reviews: pickReviews(shown, url.searchParams) }, 200, { ...cors, "Cache-Control": "public, max-age=" + SETTINGS.browserCacheSeconds });
+}
+
+// The newest reviews, plus older ones that the page has pinned.
+function pickReviews(shown, params) {
+  if (params.get("all") === "1") return shown;
+  const pins = (params.get("pin") || "").split(",").slice(0, SETTINGS.maxPins);
+  return shown.filter((r, i) => i < SETTINGS.maxReviews || pins.includes(r.id));
 }
 
 function statusOf(data, sorted, status) {
@@ -411,7 +421,7 @@ async function accessToken(env) {
 async function readV1(client, token) {
   const base = "https://businessprofilereviews.googleapis.com/v1alpha/locations/" + client.location;
   const summary = await googleGet(base + "/reviewSummary", token);
-  const raw = await allPages(base + "/reviews", token);
+  const raw = await allPages(base + "/reviews", token, keepCount(client));
   return {
     rating: summary.averageRating || 0,
     reviewCount: summary.reviewCount || 0,
@@ -423,7 +433,7 @@ async function readV1(client, token) {
 async function readV4(client, token) {
   if (!/^\d+$/.test(String(client.account || ""))) throw new GoogleError("bad_config", "v4 needs an account number");
   const url = "https://mybusiness.googleapis.com/v4/accounts/" + client.account + "/locations/" + client.location + "/reviews";
-  const raw = await allPages(url, token);
+  const raw = await allPages(url, token, keepCount(client));
   return {
     rating: Math.round((raw.first.averageRating || 0) * 10) / 10,
     reviewCount: raw.first.totalReviewCount || 0,
@@ -431,7 +441,12 @@ async function readV4(client, token) {
   };
 }
 
-async function allPages(url, token) {
+function keepCount(client) {
+  const keep = Math.round(Number(client.keep)) || SETTINGS.maxReviews;
+  return Math.max(SETTINGS.maxReviews, Math.min(SETTINGS.maxKeep, keep));
+}
+
+async function allPages(url, token, limit) {
   const items = [];
   let first = null;
   let pageToken = "";
@@ -440,8 +455,8 @@ async function allPages(url, token) {
     first = first || page;
     items.push(...(page.reviews || []));
     pageToken = page.nextPageToken || "";
-  } while (pageToken && items.length < SETTINGS.maxReviews);
-  return { first, items: items.slice(0, SETTINGS.maxReviews) };
+  } while (pageToken && items.length < limit);
+  return { first, items: items.slice(0, limit) };
 }
 
 function fromV1(r) {
