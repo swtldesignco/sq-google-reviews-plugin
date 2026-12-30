@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.3.0 (2026-12-30)
+
+- New `data-pin`: up to 5 review IDs that always show first, in the order you list them.
+- `?reviews-debug` lists every review with its ID, date and first words, not only the
+  ones on the page, and says why a pinned review does not show.
+- Worker 0.4.0: `"keep": 500` on a client keeps older reviews, so that they can be pinned.
+  Without it, the Worker works as before. Plugin 0.3.0 also works with Worker 0.3.0, but
+  then only the newest 100 reviews can be pinned.
+- A block without `data-pin` looks the same as 0.2.0.
+
 ## 0.2.0 (2026-12-28)
 
 - Style options: set star color, spacing, corners and card background as CSS values

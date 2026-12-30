@@ -174,6 +174,49 @@ test("reads further pages and stops at 100 reviews", async () => {
   assert.equal(calls.filter((c) => c.url.includes("/reviews?")).length, 2);
 });
 
+// 340 reviews on Google, 50 on each page
+const manyReviews = (u) => {
+  const p = Number(u.searchParams.get("pageToken") || 0);
+  const reviews = Array.from({ length: p === 6 ? 40 : 50 }, (_, i) => v1Review(p * 50 + i));
+  return Response.json({ reviews, nextPageToken: p < 6 ? String(p + 1) : "" });
+};
+const sentIds = async (res) => (await res.json()).reviews.map((r) => r.id);
+
+test("keep: older reviews are saved, and sent only when a page pins them", async () => {
+  const env = makeEnv({ keep: 500, hide: ["r300"] });
+  google.reviews = manyReviews;
+  await cron(env);
+  assert.equal(calls.filter((c) => c.url.includes("/reviews?")).length, 7);
+
+  const plain = await sentIds(await get(env, "/reviews/acme", { Origin: SITE }));
+  assert.equal(plain.length, 100);
+  assert.ok(!plain.includes("r250"));
+
+  const pinned = await sentIds(await get(env, "/reviews/acme?pin=r250,r3,r300,nope", { Origin: SITE }));
+  assert.equal(pinned.length, 101); // r3 is among the newest, r300 is hidden, "nope" does not exist
+  assert.equal(pinned.at(-1), "r250");
+
+  const six = await sentIds(await get(env, "/reviews/acme?pin=r201,r202,r203,r204,r205,r206", { Origin: SITE }));
+  assert.equal(six.length, 105);
+  assert.equal((await sentIds(await get(env, "/reviews/acme?all=1", { Origin: SITE }))).length, 339);
+});
+
+test("keep: stays between 100 and 500, and a wrong value means 100", async () => {
+  for (const [keep, saved] of [[undefined, 100], ["many", 100], [20, 100], [150, 150], [9999, 340]]) {
+    const env = makeEnv({ keep });
+    google.reviews = manyReviews;
+    await cron(env);
+    assert.equal(JSON.parse(env.REVIEWS.store.get("reviews:acme")).reviews.length, saved);
+  }
+});
+
+test("approval: a pinned review that waits, or all=1, never sends a waiting review", async () => {
+  const env = { ...makeEnv({ approval: true }), APPROVAL_PASSWORD: "pw" };
+  await cron(env);
+  assert.deepEqual(await sentIds(await get(env, "/reviews/acme?pin=r1", { Origin: SITE })), []);
+  assert.deepEqual(await sentIds(await get(env, "/reviews/acme?all=1", { Origin: SITE })), []);
+});
+
 test("skips star-only reviews, hidden reviews and replies that are not public", async () => {
   const env = makeEnv({ hide: ["r3"] });
   google.reviews = () => Response.json({ reviews: [

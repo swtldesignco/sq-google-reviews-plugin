@@ -1,5 +1,5 @@
 /* =========================================================
-   sq-google-reviews v0.2.0
+   sq-google-reviews v0.3.0
    Google reviews for Squarespace 7.1, rendered with native
    elements so Site Styles and section themes apply.
    SWTL Design Co
@@ -14,6 +14,7 @@
    data-max         most reviews to show                  (default 12)
    data-min-stars   hide reviews below this rating        (default 1)
    data-sort        newest | rating                       (default newest)
+   data-pin         up to 5 review IDs, comma between     (shown first, in that order)
    data-lines       lines of text before "Read more"      (default 5)
    data-card-size   auto | equal                          (default auto)
    data-speed       marquee speed in px per second        (default 30)
@@ -36,8 +37,9 @@
   if (window.__sqGoogleReviewsLoaded) return;
   window.__sqGoogleReviewsLoaded = true;
 
-  var VERSION = "0.2.0";
+  var VERSION = "0.3.0";
   var SELECTOR = ".sq-reviews";
+  var MAX_PINS = 5;
   var DEBUG = /[?&]reviews-debug\b/.test(window.location.search);
 
   /* ---------- 1. Icons (Heroicons v2, MIT, same set as the Will Myers toolkit) ---------- */
@@ -136,6 +138,12 @@
   }
 
   /* ---------- 3. Settings ---------- */
+  function pinList(value) {
+    return (value || "").split(/[\s,]+/).filter(function (id, i, all) {
+      return id && all.indexOf(id) === i;
+    });
+  }
+
   function readOptions(el) {
     var d = el.dataset;
     var globalCfg = window.sqGoogleReviews || {};
@@ -148,6 +156,7 @@
       max: Math.max(1, Math.round(num(d.max, 12))),
       minStars: Math.max(1, Math.min(5, Math.round(num(d.minStars, 1)))),
       sort: d.sort === "rating" ? "rating" : "newest",
+      pins: pinList(d.pin),
       lines: Math.max(1, Math.round(num(d.lines, 5))),
       cardSize: d.cardSize === "equal" ? "equal" : "auto",
       speed: Math.max(5, Math.min(200, num(d.speed, 30))),
@@ -183,7 +192,7 @@
 
     var url;
     if (/^https:\/\//.test(src)) url = src;
-    else if (opts.endpoint) url = opts.endpoint + "/reviews/" + encodeURIComponent(src);
+    else if (opts.endpoint) url = opts.endpoint + "/reviews/" + encodeURIComponent(src) + workerQuery(opts);
     else return Promise.reject(new Error("No endpoint set for source \"" + src + "\""));
 
     if (!cache[url]) {
@@ -195,11 +204,24 @@
     return cache[url];
   }
 
+  // The Worker sends the newest reviews. Ask it for older pinned ones too, or for
+  // every review it keeps when the debug table needs the IDs.
+  function workerQuery(opts) {
+    if (DEBUG) return "?all=1";
+    var pins = opts.pins.slice(0, MAX_PINS);
+    return pins.length ? "?pin=" + pins.map(encodeURIComponent).join(",") : "";
+  }
+
+  // Pinned reviews first, in the order of data-pin, then the rest by data-sort.
   function prepareReviews(data, opts) {
+    var pins = opts.pins.slice(0, MAX_PINS);
     var list = (data && Array.isArray(data.reviews) ? data.reviews : []).filter(function (r) {
       return r && r.rating >= opts.minStars && String(r.text || "").trim();
     });
     list.sort(function (a, b) {
+      var pinA = pins.indexOf(String(a.id));
+      var pinB = pins.indexOf(String(b.id));
+      if (pinA !== pinB) return pinA < 0 ? 1 : pinB < 0 ? -1 : pinA - pinB;
       if (opts.sort === "rating" && b.rating !== a.rating) return b.rating - a.rating;
       return new Date(b.createTime) - new Date(a.createTime);
     });
@@ -479,7 +501,7 @@
     if (opts.layout === "marquee" && reviews.length) wireMarquee(root, opts);
 
     if (DEBUG || (isEditor() && !reviews.length)) {
-      debugPanel(el, report, photoSection, photoItems, data, reviews.length);
+      debugPanel(el, report, photoSection, photoItems, data, opts);
     }
   }
 
@@ -780,15 +802,31 @@
   }
 
   /* ---------- 11. Debug ---------- */
-  function debugPanel(el, report, section, items, data, shown) {
+  function debugPanel(el, report, section, items, data, opts) {
     var unused = items.filter(function (it) { return !it.used; });
-    var rows = report.map(function (r) {
-      return "<tr><td>" + esc(r.name) + "</td><td><code>" + esc(r.id) + "</code></td><td>" + esc(r.avatar) + (r.matchedBy ? " (by " + esc(r.matchedBy) + ")" : "") + "</td></tr>";
+    var pins = opts.pins.slice(0, MAX_PINS);
+    var shownIds = report.map(function (r) { return String(r.id); });
+    // Reviews that are not on the page come after, so that you can copy their IDs too.
+    var others = (data.reviews || []).filter(function (r) { return r && shownIds.indexOf(String(r.id)) < 0; }).map(function (r) {
+      return { name: (r.author && r.author.name) || "", id: r.id, avatar: "", matchedBy: "" };
+    });
+    var details = {};
+    (data.reviews || []).forEach(function (r) { if (r) details[r.id] = r; });
+    var rows = report.concat(others).map(function (r) {
+      var review = details[r.id] || {};
+      var text = String(review.text || "");
+      var state = shownIds.indexOf(String(r.id)) < 0 ? "no" : pins.indexOf(String(r.id)) < 0 ? "yes" : "pinned";
+      return "<tr><td>" + esc(r.name) + "</td><td><code>" + esc(r.id) + "</code></td><td>" + state + "</td><td>" + esc(review.rating) + "</td><td>" + esc(String(review.createTime || "").slice(0, 10)) + "</td><td>" + esc(text.slice(0, 60)) + (text.length > 60 ? "…" : "") + "</td><td>" + esc(r.avatar) + (r.matchedBy ? " (by " + esc(r.matchedBy) + ")" : "") + "</td></tr>";
     }).join("");
+    var notes = "";
+    var missing = pins.filter(function (id) { return shownIds.indexOf(id) < 0; });
+    if (missing.length) notes += "<p>Pinned but not shown: " + missing.map(function (id) { return "<code>" + esc(id) + "</code>"; }).join(", ") + ". The ID is not in the reviews, the review is below data-min-stars, or data-max is too low.</p>";
+    if (opts.pins.length > MAX_PINS) notes += "<p>data-pin has " + opts.pins.length + " IDs. Only the first " + MAX_PINS + " count.</p>";
     var html = '<details class="sqgr-debug" open><summary>sq-google-reviews ' + VERSION + " debug</summary>" +
-      "<p>Source: " + esc(data.source || "unknown") + ". Showing " + shown + " of " + ((data.reviews || []).length) + " reviews. " +
+      "<p>Source: " + esc(data.source || "unknown") + ". Showing " + report.length + " of " + ((data.reviews || []).length) + " reviews. " +
       "Photo list: " + (section ? items.length + " items" : "none found") + ".</p>" +
-      "<table><thead><tr><th>Reviewer</th><th>Review ID</th><th>Avatar</th></tr></thead><tbody>" + rows + "</tbody></table>" +
+      notes +
+      "<table><thead><tr><th>Reviewer</th><th>Review ID</th><th>On the page</th><th>Stars</th><th>Posted</th><th>Text</th><th>Avatar</th></tr></thead><tbody>" + rows + "</tbody></table>" +
       (unused.length ? "<p>List items that match no review shown here: " + unused.map(function (u) { return esc(u.title); }).join(", ") + "</p>" : "") +
       "</details>";
     el.insertAdjacentHTML("beforeend", html);

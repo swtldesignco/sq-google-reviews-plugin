@@ -13,8 +13,8 @@ This repo holds only the code. Reviews stay on each client's own site, or in you
 **1. Load the plugin.** Paste this in the page's Settings > Advanced > Page Header Code Injection:
 
 ```html
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/swtldesignco/sq-google-reviews-plugin@0.2.0/src/sq-google-reviews.css">
-<script src="https://cdn.jsdelivr.net/gh/swtldesignco/sq-google-reviews-plugin@0.2.0/src/sq-google-reviews.js" defer></script>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/swtldesignco/sq-google-reviews-plugin@0.3.0/src/sq-google-reviews.css">
+<script src="https://cdn.jsdelivr.net/gh/swtldesignco/sq-google-reviews-plugin@0.3.0/src/sq-google-reviews.js" defer></script>
 ```
 
 **2. Add the reviews.** Choose one source.
@@ -63,6 +63,7 @@ The "Write a review" button shows only when `writeReviewUrl` is set. It opens th
 | `data-max` | Most reviews to show | `12` |
 | `data-min-stars` | 1 to 5 | `1` |
 | `data-sort` | `newest`, `rating` | `newest` |
+| `data-pin` | Up to 5 review IDs with commas between them. They show first, in that order | |
 | `data-lines` | Lines of text before "Read more" | `5` |
 | `data-card-size` | `auto`, `equal` (all cards the same height) | `auto` |
 | `data-avatar` | `initial`, `google` | `initial` |
@@ -72,7 +73,18 @@ The "Write a review" button shows only when `writeReviewUrl` is set. It opens th
 | `data-summary` | `true`, `false` | `true` |
 | `data-replies` | `true`, `false` | `false` |
 
-Add `?reviews-debug` to the page address to see each reviewer, their review ID and the picture used.
+Add `?reviews-debug` to the page address to see every review with its ID, and if it is on the page or pinned.
+
+### Pin reviews
+
+```html
+<div class="sq-reviews" data-source="#my-reviews" data-pin="FIRST_ID,SECOND_ID"></div>
+```
+
+- Pinned reviews come first and count toward `data-max`. The rest follow by `data-sort`.
+- Copy the IDs from the `?reviews-debug` table. It also names pinned IDs that do not show, and why.
+- `data-min-stars` still applies, so that the note about the stars shown stays true.
+- With live reviews, the Worker keeps the newest 100. To pin older ones, see "Keep older reviews".
 
 ### The "See more reviews" button
 
@@ -123,6 +135,14 @@ Put a native List Section right above the reviews section. Give each item the re
 5. Deploy, then add the daily cron `15 9 * * *`.
 6. In the Code Block, set `data-source` to the client key and `data-endpoint` to the Worker address.
 
+### Keep older reviews
+
+The Worker keeps the newest 100 reviews of each client. Add `"keep": 500` to a client to keep up to that many, so that you can pin older ones. 500 is the most.
+
+- The page still gets only the newest 100, plus the ones it pins.
+- Each 50 reviews take one call to Google in the daily run. Cloudflare's free plan allows 50 calls in a run, for all clients together, so set `keep` only where you need it.
+- Reviews in `"hide"` stay hidden, also when a page pins them.
+
 ### Approve reviews before they show
 
 Add `"approval": true` to a client, and set a secret named `APPROVAL_PASSWORD` in Cloudflare. Make it long and random.
@@ -134,6 +154,6 @@ Add `"approval": true` to a client, and set a secret named `APPROVAL_PASSWORD` i
 
 `/status/{client}` says if a client works and, if not, how to fix it. It uses Google's Business Profile Reviews API (v1alpha, an early version). To use the older API v4, add `"api": "v4"` and `"account"` to the client.
 
-The Worker has been tested only with made-up Google answers so far, not yet with Google itself. Run the tests with `npm test` in `worker/`.
+The Worker has run with Google's live v1alpha API since December 29, 2026. API v4 has been tested only with made-up answers. Run the tests with `npm test` in `worker/`.
 
 Icons: Heroicons (MIT).
