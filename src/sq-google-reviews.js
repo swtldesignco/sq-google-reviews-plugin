@@ -1,5 +1,5 @@
 /* =========================================================
-   sq-google-reviews v0.3.0
+   sq-google-reviews v0.3.1
    Google reviews for Squarespace 7.1, rendered with native
    elements so Site Styles and section themes apply.
    SWTL Design Co
@@ -37,7 +37,7 @@
   if (window.__sqGoogleReviewsLoaded) return;
   window.__sqGoogleReviewsLoaded = true;
 
-  var VERSION = "0.3.0";
+  var VERSION = "0.3.1";
   var SELECTOR = ".sq-reviews";
   var MAX_PINS = 5;
   var DEBUG = /[?&]reviews-debug\b/.test(window.location.search);

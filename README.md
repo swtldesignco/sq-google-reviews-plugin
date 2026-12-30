@@ -13,8 +13,8 @@ This repo holds only the code. Reviews stay on each client's own site, or in you
 **1. Load the plugin.** Paste this in the page's Settings > Advanced > Page Header Code Injection:
 
 ```html
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/swtldesignco/sq-google-reviews-plugin@0.3.0/src/sq-google-reviews.css">
-<script src="https://cdn.jsdelivr.net/gh/swtldesignco/sq-google-reviews-plugin@0.3.0/src/sq-google-reviews.js" defer></script>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/swtldesignco/sq-google-reviews-plugin@0.3.1/src/sq-google-reviews.css">
+<script src="https://cdn.jsdelivr.net/gh/swtldesignco/sq-google-reviews-plugin@0.3.1/src/sq-google-reviews.js" defer></script>
 ```
 
 **2. Add the reviews.** Choose one source.
